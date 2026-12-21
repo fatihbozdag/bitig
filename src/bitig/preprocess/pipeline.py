@@ -105,8 +105,7 @@ class SpacyPipeline:
     def backend_version(self) -> str:
         """Structured version string used in cache keys.
 
-        Native backend: ``'spacy=<version>'`` — matches prior cache-key format, preserves English
-        caches built on older bitig versions.
+        Native backend: ``'spacy=<v>;model=<v>'`` (the installed model package's version).
         Stanza backend: ``'spacy_stanza=<v>;stanza=<v>'`` — structurally distinct from native, so
         cross-backend cache collisions are impossible.
         """
@@ -122,17 +121,25 @@ class SpacyPipeline:
             model_version = "unknown"
         return f"spacy={self.spacy_version};model={model_version}"
 
-    def _key(self, doc: Document) -> str:
+    def _key(self, doc: Document, backend_version: str | None = None) -> str:
         model_version = str(self.nlp.meta.get("version", ""))
-        return cache_key(doc.hash, self.model, self.backend_version, self.exclude, model_version)
+        return cache_key(
+            doc.hash,
+            self.model,
+            backend_version or self.backend_version,
+            self.exclude,
+            model_version,
+        )
 
     def parse(self, corpus: Corpus) -> ParsedCorpus:
         parsed: list[Doc | None] = []
         to_parse_indices: list[int] = []
         to_parse_texts: list[str] = []
 
-        for i, doc in enumerate(corpus.documents):
-            key = self._key(doc)
+        # Looked up once: it queries installed package metadata.
+        backend_version = self.backend_version
+        keys = [self._key(doc, backend_version) for doc in corpus.documents]
+        for i, (doc, key) in enumerate(zip(corpus.documents, keys, strict=True)):
             cached = self.cache.get(key)
             spacy_doc = None
             if cached is not None:
@@ -151,6 +158,18 @@ class SpacyPipeline:
                 to_parse_indices.append(i)
                 to_parse_texts.append(doc.text)
 
+        limit = self.nlp.max_length
+        too_long = [
+            f"{corpus.documents[i].id} ({len(text)} characters)"
+            for i, text in zip(to_parse_indices, to_parse_texts, strict=True)
+            if len(text) > limit
+        ]
+        if too_long:
+            raise ValueError(
+                f"text too long for spaCy, which parses at most {limit} characters per "
+                f"document: {', '.join(too_long)}; split these texts into smaller files"
+            )
+
         if to_parse_texts:
             _log.info(
                 "parsing %d documents (%d cached)",
@@ -160,7 +179,7 @@ class SpacyPipeline:
             for i, spacy_doc in zip(to_parse_indices, self.nlp.pipe(to_parse_texts), strict=True):
                 parsed[i] = spacy_doc
                 bin_ = DocBin(docs=[spacy_doc])
-                self.cache.put(self._key(corpus.documents[i]), bin_.to_bytes())
+                self.cache.put(keys[i], bin_.to_bytes())
 
         # At this point, every slot has been populated either from cache or from fresh parsing.
         final_docs: list[Doc] = [d for d in parsed if d is not None]
