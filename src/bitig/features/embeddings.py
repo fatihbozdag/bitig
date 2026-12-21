@@ -2,10 +2,13 @@
 
 Two extractors:
 
-- `SentenceEmbeddingExtractor` — sentence-transformers model; pool the whole-document embedding by
-  averaging per-sentence embeddings (default) or taking the CLS token.
+- `SentenceEmbeddingExtractor` — sentence-transformers model; each document is encoded as one
+  text and pooled by the model's own pooling layer. Its `pool` argument has no effect.
 - `ContextualEmbeddingExtractor` — a raw transformer (e.g. BERT); pool layer-k token embeddings
-  by mean or CLS.
+  by mean, CLS or max.
+
+Neither splits long documents: text beyond the model's maximum sequence length (`max_length`
+tokens for `ContextualEmbeddingExtractor`) is cut off.
 
 Both raise `ImportError` at construction if the optional `bitig[embeddings]` extra is not installed.
 
@@ -38,7 +41,16 @@ _INSTALL_HINT = (
 
 
 class SentenceEmbeddingExtractor(BaseFeatureExtractor):
-    """Sentence-transformer embeddings pooled to one vector per document."""
+    """Sentence-transformer embeddings, one vector per document.
+
+    The whole document is passed to the encoder as a single text; there is no averaging over
+    sentences. The encoder truncates it at its `max_seq_length`, so for long documents only the
+    beginning is embedded.
+
+    `pool` has no effect: the model's own pooling layer decides, whatever the value. It is still
+    recorded in the config and provenance hash. For a choice of pooling use
+    `ContextualEmbeddingExtractor`.
+    """
 
     feature_type = "sentence_embedding"
 
@@ -81,16 +93,16 @@ class SentenceEmbeddingExtractor(BaseFeatureExtractor):
         encoder = self._load_encoder()
         texts = [d.text for d in corpus.documents]
         embeddings = encoder.encode(texts, show_progress_bar=False, convert_to_numpy=True)
-        # For pool="mean", sentence-transformers already averages per-sentence; whole-document
-        # embedding is the single vector. "cls"/"max" are left as aliases of "mean" here — the
-        # model's own pooling layer decides. Users who need a different pooling strategy should
-        # use the ContextualEmbeddingExtractor.
+        # self.pool is not used: the model's own pooling layer decides (see the class docstring).
         feature_names = [f"emb_{i}" for i in range(embeddings.shape[1])]
         return embeddings.astype(float), feature_names
 
 
 class ContextualEmbeddingExtractor(BaseFeatureExtractor):
-    """Raw HF transformer embeddings — average of layer-k token vectors per document."""
+    """Raw HF transformer embeddings — layer-k token vectors pooled to one vector per document.
+
+    `pool` is "mean" (default), "cls" or "max". Tokens beyond `max_length` are cut off.
+    """
 
     feature_type = "contextual_embedding"
 

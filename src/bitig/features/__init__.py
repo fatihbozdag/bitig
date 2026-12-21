@@ -2,6 +2,9 @@
 
 from bitig.features.base import BaseFeatureExtractor, FeatureMatrix
 from bitig.features.dependency import DependencyBigramExtractor
+
+# Importable without `bitig[embeddings]`; constructing one without the extra raises ImportError.
+from bitig.features.embeddings import ContextualEmbeddingExtractor, SentenceEmbeddingExtractor
 from bitig.features.function_words import FunctionWordExtractor
 from bitig.features.lexical_diversity import LexicalDiversityExtractor
 from bitig.features.mfw import MFWExtractor
@@ -14,6 +17,7 @@ from bitig.features.sentence_length import SentenceLengthExtractor
 __all__ = [
     "BaseFeatureExtractor",
     "CharNgramExtractor",
+    "ContextualEmbeddingExtractor",
     "DependencyBigramExtractor",
     "FeatureMatrix",
     "FunctionWordExtractor",
@@ -22,20 +26,7 @@ __all__ = [
     "PosNgramExtractor",
     "PunctuationExtractor",
     "ReadabilityExtractor",
+    "SentenceEmbeddingExtractor",
     "SentenceLengthExtractor",
     "WordNgramExtractor",
 ]
-
-# Optional `bitig[embeddings]` extractors — available only when the extra is installed.
-try:
-    from bitig.features.embeddings import (
-        ContextualEmbeddingExtractor,
-        SentenceEmbeddingExtractor,
-    )
-
-    _EMBEDDINGS_AVAILABLE = True
-except ImportError:
-    _EMBEDDINGS_AVAILABLE = False
-
-if _EMBEDDINGS_AVAILABLE:
-    __all__ = [*__all__, "ContextualEmbeddingExtractor", "SentenceEmbeddingExtractor"]

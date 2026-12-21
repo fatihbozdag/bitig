@@ -24,5 +24,8 @@ def fold_lower(text: str) -> str:
     but would strip marks that never compose (e.g. Arabic harakat, Devanagari
     vowel signs) if those scripts were added.
     """
-    folded = unicodedata.normalize("NFC", text.lower())
+    lowered = text.lower()
+    if lowered.isascii():  # nothing to compose or strip; skips the per-character loop
+        return lowered
+    folded = unicodedata.normalize("NFC", lowered)
     return "".join(ch for ch in folded if not unicodedata.combining(ch))

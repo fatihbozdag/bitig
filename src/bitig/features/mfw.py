@@ -9,12 +9,12 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from typing import Literal
+from typing import Literal, get_args
 
 import numpy as np
 
 from bitig.corpus import Corpus
-from bitig.features.base import BaseFeatureExtractor
+from bitig.features.base import BaseFeatureExtractor, _check_choice
 from bitig.plumbing.textnorm import fold_lower
 
 Scale = Literal["none", "zscore", "l1", "l2"]
@@ -64,19 +64,21 @@ class MFWExtractor(BaseFeatureExtractor):
         self.scale = scale
         self.lowercase = lowercase
         self._vocabulary: list[str] = []
+        self._index: dict[str, int] = {}  # word -> column, derived from _vocabulary
         self._column_means: np.ndarray | None = None
         self._column_stds: np.ndarray | None = None
 
     # --- BaseFeatureExtractor API ---
 
     def _fit(self, corpus: Corpus) -> None:
+        _check_choice("scale", self.scale, get_args(Scale))
         n_docs = len(corpus)
+        doc_counts = [Counter(self.tokenise(doc.text)) for doc in corpus.documents]
         token_doc_freq: Counter[str] = Counter()
         token_total: Counter[str] = Counter()
-        for doc in corpus.documents:
-            tokens = _tokenise(doc.text, self.lowercase)
-            token_total.update(tokens)
-            token_doc_freq.update(set(tokens))
+        for counts in doc_counts:
+            token_total.update(counts)
+            token_doc_freq.update(counts.keys())
 
         max_allowed = int(self.max_df * n_docs) if self.max_df < 1.0 else n_docs
         candidates = [
@@ -87,12 +89,14 @@ class MFWExtractor(BaseFeatureExtractor):
         # Sort by frequency desc, then alphabetical for determinism.
         candidates.sort(key=lambda t: (-token_total[t], t))
         self._vocabulary = candidates[: self.n]
+        self._index = {tok: i for i, tok in enumerate(self._vocabulary)}
 
         if self.scale == "zscore":
             # Burrows Delta z-scores *relative frequencies* (rel_freq = count / doc_length),
             # not raw counts, and not counts renormalised over the retained vocabulary
             # (which made the values depend on n; audit 2026-09-26 P2).
-            X_rel = self._relative_frequencies(corpus)  # noqa: N806 (sklearn convention)
+            lengths = np.array([counts.total() or 1 for counts in doc_counts], dtype=float)
+            X_rel = self._raw_counts(doc_counts) / lengths[:, None]  # noqa: N806 (sklearn convention)
             self._column_means = X_rel.mean(axis=0)
             # Population SD (ddof=0) to match Stylo's convention. Replace zero-stds with 1 to avoid
             # div-by-zero.
@@ -105,7 +109,9 @@ class MFWExtractor(BaseFeatureExtractor):
             rows = [self.project_tokens(self.tokenise(doc.text)) for doc in corpus.documents]
             X = np.vstack(rows) if rows else np.zeros((0, len(self._vocabulary)))  # noqa: N806
             return X, list(self._vocabulary)
-        X = self._raw_counts(corpus)  # noqa: N806 (sklearn convention)
+        X = self._raw_counts(  # noqa: N806 (sklearn convention)
+            [Counter(self.tokenise(doc.text)) for doc in corpus.documents]
+        )
         if self.scale == "l1":
             X = self._l1_normalise(X)  # noqa: N806
         elif self.scale == "l2":
@@ -129,10 +135,9 @@ class MFWExtractor(BaseFeatureExtractor):
         """
         if self.scale != "zscore" or self._column_means is None or self._column_stds is None:
             raise RuntimeError("project_tokens needs a fitted extractor with scale='zscore'")
-        index = {tok: i for i, tok in enumerate(self._vocabulary)}
-        counts = np.zeros(len(index), dtype=float)
+        counts = np.zeros(len(self._index), dtype=float)
         for tok in tokens:
-            j = index.get(tok)
+            j = self._index.get(tok)
             if j is not None:
                 counts[j] += 1
         rel = counts / (len(tokens) or 1)
@@ -140,22 +145,14 @@ class MFWExtractor(BaseFeatureExtractor):
 
     # --- internals ---
 
-    def _raw_counts(self, corpus: Corpus) -> np.ndarray:
-        index = {tok: i for i, tok in enumerate(self._vocabulary)}
-        X = np.zeros((len(corpus), len(self._vocabulary)), dtype=float)  # noqa: N806
-        for row, doc in enumerate(corpus.documents):
-            for tok in _tokenise(doc.text, self.lowercase):
-                if tok in index:
-                    X[row, index[tok]] += 1
+    def _raw_counts(self, doc_counts: list[Counter[str]]) -> np.ndarray:
+        X = np.zeros((len(doc_counts), len(self._vocabulary)), dtype=float)  # noqa: N806
+        for row, counts in enumerate(doc_counts):
+            for tok, count in counts.items():
+                j = self._index.get(tok)
+                if j is not None:
+                    X[row, j] = count
         return X
-
-    def _relative_frequencies(self, corpus: Corpus) -> np.ndarray:
-        """Raw counts divided by each document's total token count."""
-        lengths = np.array(
-            [len(_tokenise(doc.text, self.lowercase)) for doc in corpus.documents], dtype=float
-        )
-        lengths[lengths == 0] = 1.0
-        return self._raw_counts(corpus) / lengths[:, None]  # type: ignore[no-any-return]
 
     @staticmethod
     def _l1_normalise(X: np.ndarray) -> np.ndarray:  # noqa: N803

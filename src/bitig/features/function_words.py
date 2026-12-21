@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import re
 from importlib import resources
-from typing import Literal
+from typing import Literal, get_args
 
 import numpy as np
 
 from bitig.corpus import Corpus
-from bitig.features.base import BaseFeatureExtractor
+from bitig.features.base import BaseFeatureExtractor, _check_choice
 from bitig.languages import LANGUAGES
 from bitig.plumbing.textnorm import fold_lower
 
@@ -43,11 +43,12 @@ def _tokens(text: str, index: dict[str, int]) -> list[str]:
 
 
 def _load_bundled_list(language: str) -> list[str]:
-    """Load resources/languages/<lang>/function_words.txt.
+    """Load resources/languages/<lang>/function_words.txt (`language` is case-insensitive).
 
     Raises FileNotFoundError with a helpful message listing supported languages if no list is
     bundled for `language`.
     """
+    language = language.lower()
     pkg = f"bitig.resources.languages.{language}"
     try:
         path = resources.files(pkg) / "function_words.txt"
@@ -88,6 +89,7 @@ class FunctionWordExtractor(BaseFeatureExtractor):
         self._column_stds: np.ndarray | None = None
 
     def _fit(self, corpus: Corpus) -> None:
+        _check_choice("scale", self.scale, get_args(Scale))
         if self.wordlist is not None:
             self._words = [fold_lower(w).replace(_RSQUO, "'") for w in self.wordlist]
         else:

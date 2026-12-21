@@ -1,28 +1,30 @@
 """Character and word n-gram feature extractors.
 
-Both accept `n` as either an int (fixed order) or a tuple `(min_n, max_n)` (range).
+Both accept `n` as either an int (fixed order) or a pair `(min_n, max_n)` (range; a list in YAML).
 Internally they delegate to sklearn's `CountVectorizer` — a well-tested, fast, battle-hardened
 implementation — and present the same FeatureMatrix envelope as our other extractors.
 """
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Literal, get_args
 
 import numpy as np
 from sklearn.feature_extraction.text import CountVectorizer
 
 from bitig.corpus import Corpus
-from bitig.features.base import BaseFeatureExtractor
+from bitig.features.base import BaseFeatureExtractor, _check_choice
 from bitig.plumbing.textnorm import fold_lower
 
 Scale = Literal["none", "zscore", "l1", "l2"]
 
 
-def _coerce_range(n: int | tuple[int, int]) -> tuple[int, int]:
+def _coerce_range(n: int | tuple[int, int] | list[int]) -> tuple[int, int]:
     if isinstance(n, int):
         return (n, n)
-    return n
+    if not isinstance(n, (list, tuple)) or len(n) != 2:
+        raise ValueError(f"n must be an int or a [min, max] pair; got {n!r}")
+    return (int(n[0]), int(n[1]))
 
 
 def _apply_scale(X: np.ndarray, scale: Scale) -> np.ndarray:  # noqa: N803 (sklearn convention)
@@ -54,7 +56,7 @@ class CharNgramExtractor(BaseFeatureExtractor):
 
     def __init__(
         self,
-        n: int | tuple[int, int] = 3,
+        n: int | tuple[int, int] | list[int] = 3,
         *,
         include_boundaries: bool = False,
         scale: Scale = "none",
@@ -69,6 +71,7 @@ class CharNgramExtractor(BaseFeatureExtractor):
         self._column_stds: np.ndarray | None = None
 
     def _fit(self, corpus: Corpus) -> None:
+        _check_choice("scale", self.scale, get_args(Scale))
         analyzer = "char_wb" if self.include_boundaries else "char"
         self._vectorizer = CountVectorizer(
             analyzer=analyzer,
@@ -77,15 +80,17 @@ class CharNgramExtractor(BaseFeatureExtractor):
             max_features=self.max_features,
         )
         texts = [d.text for d in corpus.documents]
+        if self.scale != "zscore":
+            self._vectorizer.fit(texts)  # only the vocabulary is needed
+            return
         X = self._vectorizer.fit_transform(texts).toarray().astype(float)  # noqa: N806
-        if self.scale == "zscore":
-            # z-score relative frequencies, not raw counts, so document length does
-            # not drive every feature (audit 2026-09-26 P2).
-            X = _relative(X, texts, self._vectorizer)  # noqa: N806
-            self._column_means = X.mean(axis=0)
-            stds = X.std(axis=0, ddof=0)
-            stds[stds == 0] = 1.0
-            self._column_stds = stds
+        # z-score relative frequencies, not raw counts, so document length does
+        # not drive every feature (audit 2026-09-26 P2).
+        X = _relative(X, texts, self._vectorizer)  # noqa: N806
+        self._column_means = X.mean(axis=0)
+        stds = X.std(axis=0, ddof=0)
+        stds[stds == 0] = 1.0
+        self._column_stds = stds
 
     def _transform(self, corpus: Corpus) -> tuple[np.ndarray, list[str]]:
         assert self._vectorizer is not None
@@ -105,7 +110,7 @@ class WordNgramExtractor(BaseFeatureExtractor):
 
     def __init__(
         self,
-        n: int | tuple[int, int] = 1,
+        n: int | tuple[int, int] | list[int] = 1,
         *,
         lowercase: bool = False,
         scale: Scale = "none",
@@ -120,6 +125,7 @@ class WordNgramExtractor(BaseFeatureExtractor):
         self._column_stds: np.ndarray | None = None
 
     def _fit(self, corpus: Corpus) -> None:
+        _check_choice("scale", self.scale, get_args(Scale))
         self._vectorizer = CountVectorizer(
             analyzer="word",
             ngram_range=_coerce_range(self.n),
@@ -131,15 +137,17 @@ class WordNgramExtractor(BaseFeatureExtractor):
             max_features=self.max_features,
         )
         texts = [d.text for d in corpus.documents]
+        if self.scale != "zscore":
+            self._vectorizer.fit(texts)  # only the vocabulary is needed
+            return
         X = self._vectorizer.fit_transform(texts).toarray().astype(float)  # noqa: N806
-        if self.scale == "zscore":
-            # z-score relative frequencies, not raw counts, so document length does
-            # not drive every feature (audit 2026-09-26 P2).
-            X = _relative(X, texts, self._vectorizer)  # noqa: N806
-            self._column_means = X.mean(axis=0)
-            stds = X.std(axis=0, ddof=0)
-            stds[stds == 0] = 1.0
-            self._column_stds = stds
+        # z-score relative frequencies, not raw counts, so document length does
+        # not drive every feature (audit 2026-09-26 P2).
+        X = _relative(X, texts, self._vectorizer)  # noqa: N806
+        self._column_means = X.mean(axis=0)
+        stds = X.std(axis=0, ddof=0)
+        stds[stds == 0] = 1.0
+        self._column_stds = stds
 
     def _transform(self, corpus: Corpus) -> tuple[np.ndarray, list[str]]:
         assert self._vectorizer is not None
