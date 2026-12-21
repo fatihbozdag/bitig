@@ -29,7 +29,8 @@ htmlcov/
 # Jupyter
 .ipynb_checkpoints/
 
-# tamga runtime artifacts
+# bitig runtime artifacts (.tamga/: the project's former name, for old checkouts)
+.bitig/
 .tamga/
 *.docbin
 results/
@@ -60,6 +61,7 @@ uv.lock
 # Environment / secrets
 .env
 .envrc
+examples/**/.bitig/
 examples/**/.tamga/
 
 # Superpowers brainstorm tool runtime dir (mockups + server state) — not part of the package

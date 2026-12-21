@@ -1,10 +1,10 @@
 # bitig study config — {{ name }}
-name: {{ name }}
+name: {{ name_yaml }}
 seed: 42
 
 corpus:
   path: corpus/
-  # metadata: corpus/metadata.tsv    # uncomment when you provide a metadata TSV
+  # metadata: corpus/metadata.tsv    # required by the delta method below: filename + author columns
 
 preprocess:
   language: {{ language | default("en") }}
@@ -27,7 +27,7 @@ viz:
   dpi: 300
 
 report:
-  format: none                       # 'html' or 'md' to enable reports
+  format: none                       # not used by `bitig run` yet; build reports with `bitig report`
 
 cache:
   dir: .bitig/cache
