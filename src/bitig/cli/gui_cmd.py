@@ -18,7 +18,6 @@ def gui_command(
     ),
     width: int = typer.Option(1200, "--width", help="Native window width in pixels."),
     height: int = typer.Option(800, "--height", help="Native window height in pixels."),
-    dev: bool = typer.Option(False, "--dev", help="Enable hot reload (for GUI development)."),
 ) -> None:
     r"""Launch the bitig desktop GUI. Requires the `bitig\[gui]` extra."""
     try:
@@ -34,7 +33,6 @@ def gui_command(
             native=not no_native,
             window_width=width,
             window_height=height,
-            reload=dev,
         )
     except ImportError as exc:
         console.print(f"[red]error:[/red] {exc}")

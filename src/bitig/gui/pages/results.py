@@ -2,7 +2,7 @@
 
 Supports a static / interactive (plotly) toggle: when interactive is selected and
 the optional `bitig[interactive]` extra is installed, supported method types are
-re-rendered as plotly HTML; unsupported methods or import failures fall back to
+re-rendered as interactive plotly charts; unsupported methods or import failures fall back to
 the static PNGs the runner already wrote.
 """
 
@@ -85,15 +85,16 @@ def _plotly_figures_for(
 
     if name == "bayesian_authorship":
         proba = _as_array(values.get("proba"))
-        classes = values.get("classes")
+        classes = _as_array(values.get("classes"))  # an ndarray once read from result.json
         doc_ids = values.get("document_ids")
         if (
             proba is not None
-            and isinstance(classes, list)
+            and classes is not None
+            and classes.ndim == 1
             and isinstance(doc_ids, list)
             and proba.ndim == 2
         ):
-            fig = bplotly.plot_posterior_heatmap(proba, list(doc_ids), list(classes))
+            fig = bplotly.plot_posterior_heatmap(proba, list(doc_ids), classes.tolist())
             out.append(("posterior", fig))
         return out
 
@@ -103,9 +104,8 @@ def _plotly_figures_for(
         if y_true is not None and preds is not None and y_true.shape == preds.shape:
             out.append(("confusion_matrix", bplotly.plot_confusion_matrix(y_true, preds)))
         proba = _as_array(values.get("proba"))
-        classes_val = values.get("classes")
         if proba is not None and y_true is not None and proba.ndim == 2:
-            classes_arr = np.asarray(classes_val) if isinstance(classes_val, list) else None
+            classes_arr = _as_array(values.get("classes"))
             out.append(
                 (
                     "reliability_diagram",
@@ -146,29 +146,58 @@ def _try_render_plotly(method_dir: Path) -> bool:
     try:
         figures = _plotly_figures_for(result, tables)
     except ImportError as exc:
-        ui.markdown(
-            f"_Interactive plots require `bitig[interactive]` -- {exc}. Showing static PNGs._"
-        )
+        ui.label(f"Interactive plots require bitig[interactive] -- {exc}. Showing static PNGs.")
         return False
     except Exception as exc:
-        ui.markdown(f"_Interactive render failed for {method_dir.name} ({exc}); showing PNG._")
+        ui.label(f"Interactive render failed for {method_dir.name} ({exc}); showing PNG.")
         return False
     if not figures:
         return False
     for _title, fig in figures:
-        ui.html(fig.to_html(include_plotlyjs="cdn", full_html=False)).classes("w-full")
+        ui.plotly(fig).classes("w-full")
     return True
+
+
+def _document_tables(values: dict[str, Any]) -> list[tuple[str, str, list[tuple[str, str]]]]:
+    """``(title, value column, [(document id, value), ...])`` for per-document output."""
+    out: list[tuple[str, str, list[tuple[str, str]]]] = []
+    attributions = values.get("attributions")
+    if isinstance(attributions, dict) and attributions:
+        out.append(
+            (
+                "Nearest candidate per document (uncalibrated)",
+                "nearest candidate",
+                [(str(doc), str(author)) for doc, author in attributions.items()],
+            )
+        )
+    doc_ids = values.get("document_ids")
+    if isinstance(doc_ids, list):
+        for key, title, column in (
+            ("labels", "Cluster per document", "cluster"),
+            ("predictions", "Prediction per document", "prediction"),
+        ):
+            arr = _as_array(values.get(key))
+            if arr is not None and arr.ndim == 1 and len(arr) == len(doc_ids):
+                pairs = [(str(d), str(v)) for d, v in zip(doc_ids, arr.tolist(), strict=True)]
+                out.append((title, column, pairs))
+    return out
 
 
 def _render_method_dir(method_dir: Path, plot_format: PlotFormat) -> None:
     result_file = method_dir / "result.json"
+    error_file = method_dir / "error.txt"
+    if error_file.is_file():
+        lines = error_file.read_text(encoding="utf-8").strip().splitlines()
+        reason = lines[-1] if lines else "error"
+        ui.label(f"{method_dir.name}: failed: {reason}").classes("text-red-600")
     if not result_file.is_file():
-        ui.markdown(f"_{method_dir.name}: no result.json_")
+        if not error_file.is_file():
+            ui.label(f"{method_dir.name}: no result.json")
         return
     try:
         payload = json.loads(result_file.read_text())
     except (OSError, json.JSONDecodeError) as exc:
-        ui.markdown(f"**{method_dir.name}:** failed to read result.json -- {exc}")
+        ui.label(f"{method_dir.name}: failed to read result.json -- {exc}")
         return
 
     with ui.expansion(method_dir.name, icon="science").classes("w-full"):
@@ -177,8 +206,8 @@ def _render_method_dir(method_dir: Path, plot_format: PlotFormat) -> None:
         params = payload.get("params") or {}
         if params:
             ui.markdown("**params:**")
-            ui.json_editor({"content": {"json": params}}).classes("w-full").props(
-                "read-only mode=text"
+            ui.json_editor({"content": {"json": params}, "readOnly": True, "mode": "text"}).classes(
+                "w-full"
             )
         values = payload.get("values") or {}
         scalar_values = {k: v for k, v in values.items() if isinstance(v, (int, float, str, bool))}
@@ -191,11 +220,24 @@ def _render_method_dir(method_dir: Path, plot_format: PlotFormat) -> None:
                 ],
                 rows=rows,
             ).classes("w-full")
+        try:
+            decoded = Result.from_json(result_file).values
+        except (OSError, ValueError, KeyError, TypeError):
+            decoded = {}
+        for title, column, pairs in _document_tables(decoded):
+            ui.label(title).classes("font-bold")
+            ui.table(
+                columns=[
+                    {"name": "document", "label": "document", "field": "document"},
+                    {"name": "value", "label": column, "field": "value"},
+                ],
+                rows=[{"document": doc, "value": value} for doc, value in pairs],
+            ).classes("w-full")
         for parquet in sorted(method_dir.glob("table_*.parquet")):
             try:
                 df = pd.read_parquet(parquet)
             except Exception as exc:
-                ui.markdown(f"_could not read {parquet.name}: {exc}_")
+                ui.label(f"could not read {parquet.name}: {exc}")
                 continue
             ui.markdown(f"**{parquet.stem}** ({len(df)} rows)")
             preview = df.head(100)

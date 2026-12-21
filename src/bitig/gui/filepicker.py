@@ -26,7 +26,7 @@ def is_native_available() -> bool:
     return _main_window() is not None
 
 
-async def pick_folder(title: str = "Select folder") -> str | None:
+async def pick_folder() -> str | None:
     window = _main_window()
     if window is None:
         return None
@@ -41,7 +41,7 @@ async def pick_folder(title: str = "Select folder") -> str | None:
 
 
 async def pick_file(
-    title: str = "Select file",
+    *,
     file_types: Sequence[str] = ("All files (*.*)",),
 ) -> str | None:
     window = _main_window()
@@ -58,7 +58,7 @@ async def pick_file(
 
 
 async def pick_save_path(
-    title: str = "Save as",
+    *,
     default_filename: str = "",
     file_types: Sequence[str] = ("All files (*.*)",),
 ) -> str | None:

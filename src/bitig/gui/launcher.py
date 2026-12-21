@@ -10,7 +10,6 @@ def launch(
     native: bool = True,
     window_width: int = 1200,
     window_height: int = 800,
-    reload: bool = False,
 ) -> None:
     """Launch the desktop GUI.
 
@@ -23,8 +22,6 @@ def launch(
         open the default browser against ``http://host:port``.
     window_width, window_height
         Native window dimensions in pixels; ignored when ``native=False``.
-    reload
-        Enable NiceGUI's hot-reload; only useful for GUI development.
 
     Raises
     ------
@@ -55,7 +52,7 @@ def launch(
         port=port,
         native=native,
         window_size=(window_width, window_height) if native else None,
-        reload=reload,
+        reload=False,
         show=not native,
         title="bitig",
     )

@@ -68,6 +68,7 @@ TOKENS = """
 .bitig-ok { color: var(--bitig-ok); }
 .bitig-warn { color: var(--bitig-warn); }
 .bitig-err { color: var(--bitig-err); }
+.bitig-info { color: var(--bitig-info); }
 
 .bitig-step-pill {
   font-family: var(--bitig-font-mono);
@@ -210,6 +211,21 @@ def case_shell(case: Case, step: StepKey) -> Iterator[None]:
 
             _render_stepper(case, step)
             yield
+
+
+def render_banner(text: str, *, level: Literal["warn", "err"] = "warn") -> None:
+    """Full-width notice for something the analyst must act on."""
+    rgb = "248, 81, 73" if level == "err" else "210, 153, 34"
+    with (
+        ui.row()
+        .classes("w-full p-3 mb-2")
+        .style(
+            f"background: rgba({rgb}, 0.12); border: 1px solid var(--bitig-{level}); "
+            "border-radius: 3px;"
+        )
+    ):
+        ui.icon("warning").classes(f"bitig-{level}")
+        ui.label(text).classes(f"bitig-{level}")
 
 
 def render_evidence_card(*, title: str, meta: str, provenance: str, state: str = "default") -> None:

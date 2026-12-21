@@ -6,21 +6,16 @@ from pathlib import Path
 
 from nicegui import ui
 
+from bitig.gui.background import io_bound
 from bitig.gui.filepicker import is_native_available, pick_file, pick_folder
+from bitig.gui.helpers import LANGUAGE_CHOICES, md_exception
 from bitig.gui.layout import page_shell
 from bitig.gui.state import get_state
 from bitig.io import load_corpus
 from bitig.languages import get_language
 
-_LANGUAGE_CHOICES = {
-    "en": "English",
-    "tr": "Türkçe",
-    "de": "Deutsch",
-    "es": "Español",
-    "fr": "Français",
-}
-
-_METADATA_CANDIDATES = ("metadata.tsv", "metadata.csv", "metadata.txt")
+# The loader reads tab-separated files only, so metadata.csv is not auto-selected.
+_METADATA_CANDIDATES = ("metadata.tsv", "metadata.txt")
 
 
 def _detect_metadata(folder: Path) -> Path | None:
@@ -43,7 +38,7 @@ def ingest_page() -> None:
         ui.markdown(
             "A corpus is a directory of plain-text documents. Each ``.txt`` file is one "
             "document; filenames become document ids. If you have a metadata TSV "
-            "(columns: ``id``, ``author``, ``year``, …), pass it too."
+            "(columns: ``filename``, ``author``, ``year``, …), pass it too."
         )
 
         native = is_native_available()
@@ -59,17 +54,29 @@ def ingest_page() -> None:
                 value=str(state.corpus_path or ""),
             ).classes("flex-1")
 
+            # The metadata path this page filled in by itself. It belongs to the old
+            # folder, so a new corpus folder replaces it; a typed path is kept.
+            auto = {"value": ""}
+            if (
+                state.corpus_path is not None
+                and state.metadata_path is not None
+                and state.metadata_path == _detect_metadata(state.corpus_path)
+            ):
+                auto["value"] = str(state.metadata_path)
+
             def _autofill_metadata_from_corpus() -> None:
                 folder_str = (corpus_input.value or "").strip()
-                if not folder_str or (metadata_input.value or "").strip():
+                current = (metadata_input.value or "").strip()
+                if not folder_str or (current and current != auto["value"]):
                     return
                 detected = _detect_metadata(Path(folder_str).expanduser())
-                if detected is not None:
-                    metadata_input.value = str(detected)
+                auto["value"] = str(detected) if detected is not None else ""
+                metadata_input.value = auto["value"]
+                if detected is not None and auto["value"] != current:
                     ui.notify(f"auto-detected metadata: {detected.name}", type="positive")
 
             async def browse_corpus() -> None:
-                chosen = await pick_folder("Select corpus folder")
+                chosen = await pick_folder()
                 if chosen:
                     corpus_input.value = chosen
                     _autofill_metadata_from_corpus()
@@ -90,7 +97,6 @@ def ingest_page() -> None:
 
             async def browse_metadata() -> None:
                 chosen = await pick_file(
-                    "Select metadata TSV",
                     file_types=("TSV files (*.tsv;*.txt)", "All files (*.*)"),
                 )
                 if chosen:
@@ -106,14 +112,14 @@ def ingest_page() -> None:
         corpus_input.on_value_change(lambda _e: _autofill_metadata_from_corpus())
 
         language_select = ui.select(
-            options=_LANGUAGE_CHOICES,
+            options=LANGUAGE_CHOICES,
             value=state.language,
             label="Language",
         ).classes("w-64")
 
         status = ui.markdown("")
 
-        def load() -> None:
+        async def load() -> None:
             corpus_path_str = corpus_input.value.strip()
             if not corpus_path_str:
                 status.set_content("**error:** please give a corpus directory path.")
@@ -122,8 +128,9 @@ def ingest_page() -> None:
             if not corpus_path.is_dir():
                 status.set_content(f"**error:** `{corpus_path}` is not a directory.")
                 return
+            language = language_select.value
             try:
-                get_language(language_select.value)
+                get_language(language)
             except ValueError as exc:
                 status.set_content(f"**error:** {exc}")
                 return
@@ -136,19 +143,21 @@ def ingest_page() -> None:
                     status.set_content(f"**error:** metadata file `{metadata_path}` not found.")
                     return
 
+            load_btn.set_enabled(False)
+            status.set_content("**loading…**")
             try:
-                corpus = load_corpus(
-                    corpus_path,
-                    metadata=metadata_path,
-                    language=language_select.value,
+                corpus = await io_bound(
+                    load_corpus, corpus_path, metadata=metadata_path, language=language
                 )
             except Exception as exc:
-                status.set_content(f"**error:** {type(exc).__name__}: {exc}")
+                status.set_content(f"**error:** {md_exception(exc)}")
                 return
+            finally:
+                load_btn.set_enabled(True)
 
             state.corpus_path = corpus_path
             state.metadata_path = metadata_path
-            state.language = language_select.value
+            state.language = language
             state.corpus_doc_count = len(corpus)
             meta_cols: set[str] = set()
             for doc in corpus.documents:
@@ -162,7 +171,7 @@ def ingest_page() -> None:
             )
 
         with ui.row().classes("gap-2 mt-2"):
-            ui.button("Load corpus", on_click=load).props("color=primary")
+            load_btn = ui.button("Load corpus", on_click=load).props("color=primary")
             ui.button(
                 "Next: Study →",
                 on_click=lambda: ui.navigate.to("/study"),
