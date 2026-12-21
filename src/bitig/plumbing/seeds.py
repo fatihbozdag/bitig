@@ -1,8 +1,9 @@
-"""Per-method RNG derivation.
+"""Derive a seed from a study seed and a label.
 
-`numpy.random.Generator` is created from a derived seed combining the study-level seed with the
-method id. This gives each method an independent, reproducible random stream — reordering methods
-in a study config does not affect any individual method's output.
+`BootstrapConsensus` uses these helpers with the fixed label `"consensus"`. `bitig run` does not
+derive a seed per method: it passes the study seed itself to every stochastic method, so two
+methods of the same kind share their random draws unless they set their own `seed` /
+`random_state`. Reordering methods in a study config does not affect any method's output.
 """
 
 from __future__ import annotations

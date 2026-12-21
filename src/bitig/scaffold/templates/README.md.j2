@@ -13,9 +13,10 @@ bitig run study.yaml
 
 - `study.yaml` — analysis configuration.
 - `corpus/` — raw `.txt` files (one document per file).
-- `corpus/metadata.tsv` — optional: filename → author, group, year, ... (tab-separated).
+- `corpus/metadata.tsv` — filename → author, group, year, ... (tab-separated). Needed by methods
+  that group by author, such as the default Delta; uncomment `metadata:` in `study.yaml` to use it.
 - `results/<timestamp>/` — per-run artifacts (generated).
-- `reports/<timestamp>.html` — per-run reports (generated, opt-in).
-- `.bitig/` — cache and lockfile (gitignored).
+- `reports/` — a place for reports you build with `bitig report`.
+- `.bitig/` — parse cache (gitignored).
 
 Created with bitig {{ bitig_version }} on {{ created_on }}.

@@ -40,5 +40,6 @@ def init_command(
         raise typer.Exit(code=1) from exc
     console.print(f"[green]created project[/green] {created} (language={language})")
     console.print(f"  cd {created}")
-    console.print("  # edit study.yaml; drop .txt files in corpus/; then run:")
+    console.print("  # drop .txt files in corpus/, add corpus/metadata.tsv (filename, author)")
+    console.print("  # and uncomment `metadata:` in study.yaml; then run:")
     console.print("  bitig run study.yaml")

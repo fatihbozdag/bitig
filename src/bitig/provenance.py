@@ -24,7 +24,20 @@ from typing import Any
 from bitig._version import __version__
 from bitig.corpus.corpus import CORPUS_HASH_SCHEME
 
-_TRACKED_LIBRARIES = ("numpy", "scipy", "scikit-learn", "pandas", "textstat", "nltk", "pyphen")
+_TRACKED_LIBRARIES = (
+    "numpy",
+    "scipy",
+    "scikit-learn",
+    "pandas",
+    "textstat",
+    "nltk",
+    "pyphen",
+    "umap-learn",
+    "numba",
+    "hdbscan",
+    "spacy-stanza",
+    "stanza",
+)
 
 
 @functools.lru_cache(maxsize=1)

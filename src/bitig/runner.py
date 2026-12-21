@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import contextlib
 import inspect
 import json
 import shutil
 import traceback
 import warnings
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -14,7 +16,7 @@ from typing import Any
 import numpy as np
 import spacy
 
-from bitig.config import StudyConfig, load_config
+from bitig.config import FeatureConfig, StudyConfig, load_config
 from bitig.corpus import Corpus
 from bitig.features import (
     CharNgramExtractor,
@@ -86,6 +88,12 @@ _ZETA_VARIANTS: dict[str, type] = {
     "eder": ZetaEder,
 }
 
+# Method kinds that read `features:`; the others build what they need from the corpus.
+_FEATURE_KINDS = frozenset({"delta", "reduce", "cluster", "bayesian", "classify"})
+
+# Extractors that return raw counts unless scaled.
+_COUNT_FEATURES = frozenset({"mfw", "word_ngram", "char_ngram", "function_word", "punctuation"})
+
 
 def _accepted_kwargs(cls: Any) -> set[str] | None:
     """Keyword names ``cls`` accepts, or ``None`` if it takes ``**kwargs``."""
@@ -113,11 +121,17 @@ def validate_study_params(cfg: StudyConfig) -> None:
 
     Checked against the constructor signatures the runner actually calls, so a
     typo or a stale key fails loudly at load time instead of being silently
-    dropped (audit 2026-09-26 N-P1.14). ``method:`` on a delta method is a
-    deprecated alias for ``variant:`` and is translated with a warning.
-    Mutates ``cfg`` only for that alias.
+    dropped (audit 2026-09-26 N-P1.14). Method-level keys that have no effect on
+    their kind, and raw counts given to distance-based methods, only warn.
+    ``method:`` on a delta method is a deprecated alias for ``variant:`` and is
+    translated with a warning. Mutates ``cfg`` only for that alias.
     """
     errors: list[str] = []
+    id_lists = {"feature": [f.id for f in cfg.features], "method": [m.id for m in cfg.methods]}
+    for label, ids in id_lists.items():
+        for item_id, n in Counter(ids).items():
+            if n > 1:
+                errors.append(f"{label} id {item_id!r} is used {n} times; ids must be unique")
     for feat in cfg.features:
         extractor_cls = _FEATURE_BUILDERS.get(feat.type)
         if extractor_cls is None:
@@ -132,6 +146,16 @@ def validate_study_params(cfg: StudyConfig) -> None:
         params = method.params
         kind = method.kind
         where = f"method {method.id!r} ({kind})"
+        # The id names the folder the method writes to.
+        if (
+            not method.id.strip()
+            or method.id in {".", "..", _RESOLVED_CONFIG}
+            or any(c in method.id for c in "/\\\0")
+        ):
+            errors.append(
+                f"{where}: id must be a plain folder name (no '/' or '\\', not '.', '..' "
+                f"or {_RESOLVED_CONFIG!r})"
+            )
         if kind == "delta" and "method" in params:
             if "variant" in params:
                 errors.append(
@@ -174,6 +198,54 @@ def validate_study_params(cfg: StudyConfig) -> None:
 
     if errors:
         raise ValueError("invalid study configuration:\n  - " + "\n  - ".join(errors))
+    for message in _ineffective_settings(cfg):
+        warnings.warn(message, UserWarning, stacklevel=2)
+
+
+def _ineffective_settings(cfg: StudyConfig) -> list[str]:
+    """Settings that run but do not do what they suggest, one message each."""
+    messages: list[str] = []
+    features = {f.id: f for f in cfg.features}
+    for method in cfg.methods:
+        kind = method.kind
+        where = f"method {method.id!r} ({kind})"
+        if method.cv is not None and kind != "classify":
+            messages.append(f"{where}: `cv` is only used by classify methods; ignored")
+        elif method.cv is not None and method.cv.groups_from and method.cv.kind != "loao":
+            messages.append(
+                f"{where}: `cv.groups_from` is only used with `cv.kind: loao`; the "
+                f"{method.cv.kind!r} folds do not keep groups together"
+            )
+        if method.group_by and kind in ("cluster", "consensus"):
+            messages.append(f"{where}: `group_by` is not used by this kind; ignored")
+        refs = [method.features] if isinstance(method.features, str) else method.features or []
+        if not refs:
+            continue
+        if kind not in _FEATURE_KINDS:
+            messages.append(f"{where}: `features` is not used by this kind; ignored")
+            continue
+        if len(refs) > 1:
+            messages.append(f"{where}: only the first `features` entry is used; ignored {refs[1:]}")
+        feat = features.get(refs[0])
+        if (
+            kind in ("delta", "reduce", "cluster")
+            and feat is not None
+            and feat.type in _COUNT_FEATURES
+            and _feature_scale(feat) == "none"
+        ):
+            messages.append(
+                f"{where}: feature {feat.id!r} ({feat.type}) holds raw counts, so text length "
+                "dominates the distances; use a scaled feature (e.g. `scale: zscore`)"
+            )
+    return messages
+
+
+def _feature_scale(feat: FeatureConfig) -> str:
+    """The ``scale`` a feature is built with; 'none' for extractors without one."""
+    if "scale" in feat.params:
+        return str(feat.params["scale"])
+    scale = inspect.signature(_FEATURE_BUILDERS[feat.type]).parameters.get("scale")
+    return "none" if scale is None else str(scale.default)
 
 
 def _check_keys(
@@ -199,6 +271,19 @@ def _labelled_mask(labels: np.ndarray, group_by: str | None) -> np.ndarray:
     return mask
 
 
+def _feature_id(method_cfg: Any, features_by_id: dict[str, FeatureMatrix]) -> str:
+    """The feature a method runs on: its `features:` value, or the first list entry."""
+    ref = method_cfg.features
+    if isinstance(ref, list):
+        ref = ref[0] if ref else None
+    if not ref or ref not in features_by_id:
+        raise ValueError(
+            f"method {method_cfg.id!r} ({method_cfg.kind}) needs `features:` naming a defined "
+            f"feature; got {ref!r}, defined: {sorted(features_by_id)}"
+        )
+    return str(ref)
+
+
 def run_study(
     config_path: str | Path,
     *,
@@ -210,8 +295,9 @@ def run_study(
     """Execute a full study from a `study.yaml` file and save all results.
 
     ``overwrite`` lets a run reuse a folder that holds a previous run, removing
-    only that run's own outputs first; otherwise such a folder is refused, so
-    stale method outputs never mix with new ones (audit 2026-09-26 P2).
+    only that run's own outputs once the new corpus and features are ready;
+    otherwise such a folder is refused, so stale method outputs never mix with
+    new ones (audit 2026-09-26 P2).
 
     ``corpus`` supplies the documents directly instead of loading
     ``cfg.corpus.path`` (a Forensic Lab Case passes its registered,
@@ -221,9 +307,74 @@ def run_study(
     """
     cfg: StudyConfig = load_config(Path(config_path))
     validate_study_params(cfg)
-    run_dir = _make_run_dir(cfg, output_dir, run_name, overwrite=overwrite)
+    if corpus is None and not cfg.corpus.path.strip():
+        # Path("") is the current directory: any .txt files there would be analysed.
+        raise ValueError("corpus.path is required in study.yaml")
+    if not cfg.methods:
+        raise ValueError("the study defines no methods; there is nothing to run")
+    run_dir, previous, created = _make_run_dir(cfg, output_dir, run_name, overwrite=overwrite)
     _log.info("run directory: %s", run_dir)
+    try:
+        corpus, features_by_id = _load_inputs(cfg, corpus)
+    except Exception:
+        if created:
+            with contextlib.suppress(OSError):
+                run_dir.rmdir()
+        raise
 
+    # No feature the runner builds parses with spaCy, so none is recorded: the
+    # earlier SpacyPipeline-for-provenance stamped e.g. en_core_web_trf on runs
+    # where no model was loaded or even installed (audit 2026-09-26 P2).
+
+    for path in previous:
+        if path.is_dir():
+            shutil.rmtree(path)
+        else:
+            path.unlink()
+
+    # Execute each method.
+    for method_cfg in cfg.methods:
+        method_dir = run_dir / method_cfg.id
+        method_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            result = _dispatch_method(
+                method_cfg,
+                corpus,
+                features_by_id,
+                seed=cfg.seed,
+                feature_cfgs={f.id: f for f in cfg.features},
+            )
+            # Only for kinds that read the feature: `features:` on the others is ignored.
+            feat_hash: str | None = None
+            if method_cfg.kind in _FEATURE_KINDS:
+                fm = features_by_id[_feature_id(method_cfg, features_by_id)]
+                feat_hash = fm.provenance_hash or None
+            result.provenance = Provenance.current(
+                spacy_model="none (no spaCy parsing in this run)",
+                spacy_version=spacy.__version__,
+                corpus_hash=corpus.hash(),
+                feature_hash=feat_hash,
+                seed=cfg.seed,
+                resolved_config=cfg.model_dump(),
+            )
+            result.save(method_dir)
+            _log.info("wrote %s", method_dir)
+            _emit_default_plot(
+                method_cfg=method_cfg, method_dir=method_dir, result=result, corpus=corpus
+            )
+        except Exception as exc:
+            _log.error("method %s failed: %s", method_cfg.id, exc, exc_info=True)
+            # Full traceback; its last line is "ExcType: message" (read by case_run).
+            (method_dir / "error.txt").write_text(traceback.format_exc(), encoding="utf-8")
+
+    (run_dir / _RESOLVED_CONFIG).write_text(json.dumps(cfg.model_dump(), indent=2, default=str))
+    return run_dir
+
+
+def _load_inputs(
+    cfg: StudyConfig, corpus: Corpus | None
+) -> tuple[Corpus, dict[str, FeatureMatrix]]:
+    """The filtered corpus (loaded from ``cfg.corpus`` unless given) and every feature matrix."""
     if corpus is None:
         # The study language selects function-word lists, readability formulas
         # etc.; it defaulted to English here (audit 2026-09-26 N-P1.13).
@@ -234,6 +385,11 @@ def run_study(
         )
     if cfg.corpus.filter:
         corpus = corpus.filter(**cfg.corpus.filter)
+        if not len(corpus):
+            raise ValueError(
+                f"corpus.filter {cfg.corpus.filter!r} matched no documents "
+                "(metadata values from a TSV are text: quote numbers, e.g. year: '1788')"
+            )
     _log.info("loaded %d documents", len(corpus))
 
     # Build all feature matrices by id.
@@ -263,52 +419,7 @@ def run_study(
         features_by_id[feat_cfg.id] = fm
         _log.info("built features %s: %s", feat_cfg.id, features_by_id[feat_cfg.id].X.shape)
 
-    # No feature the runner builds parses with spaCy, so none is recorded: the
-    # earlier SpacyPipeline-for-provenance stamped e.g. en_core_web_trf on runs
-    # where no model was loaded or even installed (audit 2026-09-26 P2).
-
-    # Execute each method.
-    for method_cfg in cfg.methods:
-        method_dir = run_dir / method_cfg.id
-        method_dir.mkdir(parents=True, exist_ok=True)
-        try:
-            result = _dispatch_method(
-                method_cfg,
-                corpus,
-                features_by_id,
-                seed=cfg.seed,
-                feature_cfgs={f.id: f for f in cfg.features},
-            )
-            # Derive feature_hash from the primary feature id used by this method (if any).
-            feat_hash: str | None = None
-            features_attr = getattr(method_cfg, "features", None)
-            if features_attr:
-                primary_feat_id = (
-                    features_attr if isinstance(features_attr, str) else features_attr[0]
-                )
-                fm_primary = features_by_id.get(primary_feat_id)
-                if fm_primary is not None:
-                    feat_hash = fm_primary.provenance_hash or None
-            result.provenance = Provenance.current(
-                spacy_model="none (no spaCy parsing in this run)",
-                spacy_version=spacy.__version__,
-                corpus_hash=corpus.hash(),
-                feature_hash=feat_hash,
-                seed=cfg.seed,
-                resolved_config=cfg.model_dump(),
-            )
-            result.save(method_dir)
-            _log.info("wrote %s", method_dir)
-            _emit_default_plot(
-                method_cfg=method_cfg, method_dir=method_dir, result=result, corpus=corpus
-            )
-        except Exception as exc:
-            _log.error("method %s failed: %s", method_cfg.id, exc, exc_info=True)
-            # Full traceback; its last line is "ExcType: message" (read by case_run).
-            (method_dir / "error.txt").write_text(traceback.format_exc(), encoding="utf-8")
-
-    (run_dir / _RESOLVED_CONFIG).write_text(json.dumps(cfg.model_dump(), indent=2, default=str))
-    return run_dir
+    return corpus, features_by_id
 
 
 _RESOLVED_CONFIG = "resolved_config.json"
@@ -353,7 +464,12 @@ def _make_run_dir(
     run_name: str | None,
     *,
     overwrite: bool = False,
-) -> Path:
+) -> tuple[Path, list[Path], bool]:
+    """Resolve and create the run folder.
+
+    Returns it with the previous run's outputs in it, which the caller removes
+    once the new run is ready to write, and whether the folder is new.
+    """
     base = Path(output_dir or cfg.output.dir)
     if run_name:
         run_dir = base / run_name
@@ -365,20 +481,15 @@ def _make_run_dir(
     else:
         run_dir = base
     previous = _previous_run_outputs(run_dir, cfg) if run_dir.is_dir() else []
-    if previous:
-        if not overwrite:
-            raise FileExistsError(
-                f"{run_dir} already holds a previous run ({', '.join(p.name for p in previous)}); "
-                "use a new --name / timestamped output, or pass overwrite=True "
-                "(`bitig run --overwrite`) to replace that run's outputs"
-            )
-        for path in previous:
-            if path.is_dir():
-                shutil.rmtree(path)
-            else:
-                path.unlink()
+    if previous and not overwrite:
+        raise FileExistsError(
+            f"{run_dir} already holds a previous run ({', '.join(p.name for p in previous)}); "
+            "use a new --name / timestamped output, or pass overwrite=True "
+            "(`bitig run --overwrite`) to replace that run's outputs"
+        )
+    created = not run_dir.exists()
     run_dir.mkdir(parents=True, exist_ok=True)
-    return run_dir
+    return run_dir, previous, created
 
 
 def _dispatch_method(
@@ -392,10 +503,7 @@ def _dispatch_method(
     kind = method_cfg.kind
 
     if kind == "delta":
-        feat_id = (
-            method_cfg.features if isinstance(method_cfg.features, str) else method_cfg.features[0]
-        )
-        fm = features_by_id[feat_id]
+        fm = features_by_id[_feature_id(method_cfg, features_by_id)]
         y_all = np.array(corpus.metadata_column(method_cfg.group_by), dtype=object)
         labelled = _labelled_mask(y_all, method_cfg.group_by)
         y = y_all[labelled]
@@ -421,6 +529,12 @@ def _dispatch_method(
             params=dict(method_cfg.params),
             values={
                 "predictions": preds,
+                "y_true": y,
+                "document_ids": [
+                    doc_id
+                    for doc_id, is_lab in zip(fm.document_ids, labelled, strict=True)
+                    if is_lab
+                ],
                 "resubstitution_accuracy": float((preds == y).mean()),
                 "evaluation": "resubstitution (in-sample); use `bitig classify` for held-out CV",
                 "attributions": {
@@ -490,10 +604,7 @@ def _dispatch_method(
         return zeta_result
 
     if kind == "reduce":
-        feat_id = (
-            method_cfg.features if isinstance(method_cfg.features, str) else method_cfg.features[0]
-        )
-        fm = features_by_id[feat_id]
+        fm = features_by_id[_feature_id(method_cfg, features_by_id)]
         variant = str(method_cfg.params.get("variant", "pca"))
         cls = _REDUCER_VARIANTS.get(variant)
         if cls is None:
@@ -509,10 +620,7 @@ def _dispatch_method(
         return result
 
     if kind == "cluster":
-        feat_id = (
-            method_cfg.features if isinstance(method_cfg.features, str) else method_cfg.features[0]
-        )
-        fm = features_by_id[feat_id]
+        fm = features_by_id[_feature_id(method_cfg, features_by_id)]
         variant = str(method_cfg.params.get("variant", "hierarchical"))
         cluster_cls = _CLUSTER_VARIANTS.get(variant)
         if cluster_cls is None:
@@ -533,10 +641,7 @@ def _dispatch_method(
         return BootstrapConsensus(**consensus_kwargs).fit_transform(corpus)
 
     if kind == "bayesian":
-        feat_id = (
-            method_cfg.features if isinstance(method_cfg.features, str) else method_cfg.features[0]
-        )
-        fm = features_by_id[feat_id]
+        fm = features_by_id[_feature_id(method_cfg, features_by_id)]
         y_all = np.array(corpus.metadata_column(method_cfg.group_by), dtype=object)
         labelled = _labelled_mask(y_all, method_cfg.group_by)
         y = y_all[labelled]
@@ -561,11 +666,17 @@ def _dispatch_method(
         )
 
     if kind == "classify":
-        feat_id = (
-            method_cfg.features if isinstance(method_cfg.features, str) else method_cfg.features[0]
-        )
+        feat_id = _feature_id(method_cfg, features_by_id)
         fm = features_by_id[feat_id]
+        if not method_cfg.group_by:
+            raise ValueError("classify requires group_by (e.g. 'author')")
         y = np.array(corpus.metadata_column(method_cfg.group_by))
+        unlabelled = [d.id for d in corpus.documents if d.metadata.get(method_cfg.group_by) is None]
+        if unlabelled:
+            raise ValueError(
+                f"classify needs a {method_cfg.group_by!r} label for every document; missing for "
+                f"{unlabelled} (label them or leave them out with corpus.filter)"
+            )
         cv_kind = method_cfg.cv.kind if method_cfg.cv else "stratified"
         groups: Any = None
         if cv_kind == "loao":
@@ -598,8 +709,10 @@ def _dispatch_method(
 
         values: dict[str, Any] = {
             "accuracy": report["accuracy"],
+            "macro_f1": float(report["per_class"]["macro avg"]["f1-score"]),
             "predictions": report["predictions"],
             "y_true": y,
+            "document_ids": [d.id for d in corpus.documents],
         }
         if report.get("proba") is not None and report.get("classes") is not None:
             values["proba"] = report["proba"]
@@ -628,9 +741,15 @@ def _emit_default_plot(
     corpus: Any,
 ) -> None:
     """Render a sensible default figure for this method into method_dir."""
+    previous_backend: str | None = None
     try:
         import matplotlib
 
+        # Restored below for callers with their own backend (e.g. a notebook). Before
+        # matplotlib 3.10 the backend cannot be read without selecting one, which may
+        # load a GUI toolkit, so there it is left at Agg.
+        with contextlib.suppress(TypeError):
+            previous_backend = matplotlib.get_backend(auto_select=False)
         matplotlib.use("Agg")
         import matplotlib.pyplot as plt
 
@@ -668,6 +787,11 @@ def _emit_default_plot(
             arr = np.asarray(coords)
             if arr.ndim != 2 or arr.shape[1] < 2:
                 return
+            if groups is not None:
+                # Questioned documents have no label; "None" would read as an author.
+                groups = [
+                    "unlabelled" if v is None else str(v) for v in corpus.metadata_column(group_by)
+                ]
             fig = plot_scatter_2d(
                 arr,
                 labels=list(doc_ids) if doc_ids else None,
@@ -732,15 +856,19 @@ def _emit_default_plot(
             preds = result.values.get("predictions")
             if preds is None or groups is None or group_by is None:
                 return
-            # Predictions cover the labelled documents only (unlabelled ones are
-            # attributed, not scored), so compare against those labels.
-            labelled = [str(v) for v in corpus.metadata_column(group_by) if v is not None]
-            truth = labelled if len(labelled) == len(preds) else groups
-            if len(truth) != len(preds):
+            # Score the labelled documents only: unlabelled ones are attributed.
+            # Delta stores predictions for the labelled documents, bayesian for all.
+            labels = corpus.metadata_column(group_by)
+            labelled = np.array([v is not None for v in labels], dtype=bool)
+            truth = [str(v) for v in labels if v is not None]
+            preds = np.asarray(preds)
+            if len(preds) == len(labelled):
+                preds = preds[labelled]
+            if not truth or len(truth) != len(preds):
                 return
             fig = plot_confusion_matrix(
                 np.asarray(truth),
-                np.asarray(preds),
+                preds,
                 title=str(result.method_name),
             )
             png_name = "confusion_matrix.png"
@@ -841,3 +969,7 @@ def _emit_default_plot(
             plt.close(fig)
     except Exception as exc:
         _log.warning("could not emit default plot for %s: %s", method_dir.name, exc)
+    finally:
+        if previous_backend and previous_backend.lower() != "agg":
+            with contextlib.suppress(Exception):
+                matplotlib.use(previous_backend)
