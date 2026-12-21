@@ -8,7 +8,6 @@ from nicegui import ui
 from bitig.cases import Case, CaseError
 from bitig.gui.case_layout import case_shell
 from bitig.gui.pages.case._helpers import resolve_case
-from bitig.gui.state import get_state
 from bitig.gui.widgets import open_recipe_drawer
 from bitig.recipes import CUSTOM_RECIPE_ID, RECIPES, Recipe
 
@@ -19,7 +18,6 @@ def case_method_page(case_id: str) -> None:
     if case is None:
         ui.label(f"Case not found: {case_id}").classes("p-6")
         return
-    get_state().current_case_id = case_id
 
     with case_shell(case, "method"):
         _render_body(case)
@@ -57,19 +55,13 @@ def _recipe_tile(case: Case, recipe: Recipe) -> None:
     klass = "bitig-tile w-72" + (" selected" if selected else "")
 
     def select() -> None:
-        # If the user clicked a tile for a *different* recipe, switch first
-        # (which resets overrides). Same-recipe click just opens the drawer
-        # so they can tweak params without nuking their existing edits.
-        if case.record.recipe != recipe.id:
-            try:
-                case.change_recipe(recipe.id)
-            except CaseError as exc:
-                ui.notify(str(exc), type="negative")
-                return
-            ui.notify(f"recipe → {recipe.id}", type="positive")
-
+        # Switching recipes resets the overrides, so the drawer does it on Save;
+        # opening it and pressing Cancel leaves the case as it was.
+        fresh = _reload(case)
+        if fresh is None:
+            return
         open_recipe_drawer(
-            case,
+            fresh,
             recipe,
             on_save=lambda: ui.navigate.to(f"/case/{case.record.id}/method"),
         )
@@ -84,6 +76,18 @@ def _recipe_tile(case: Case, recipe: Recipe) -> None:
         ui.label(f"id={recipe.id}").classes("bitig-mono bitig-muted text-xs")
 
 
+def _reload(case: Case) -> Case | None:
+    """The case as it is on disk.
+
+    A failed edit can leave rejected values in the handle it was made on, so
+    each dialog gets its own.
+    """
+    fresh = resolve_case(case.record.id, case.root.parent)
+    if fresh is None:
+        ui.notify(f"Case {case.record.id} can no longer be read.", type="negative")
+    return fresh
+
+
 def _custom_tile(case: Case) -> None:
     selected = case.record.recipe == CUSTOM_RECIPE_ID
     klass = "bitig-tile w-72" + (" selected" if selected else "")
@@ -95,9 +99,13 @@ def _custom_tile(case: Case) -> None:
 
 def _open_custom_editor(case: Case) -> None:
     """Slide-over for hand-editing study.yaml (spec §5.2)."""
-    current_text = (
-        case.study_yaml_path.read_text(encoding="utf-8") if case.study_yaml_path.is_file() else ""
-    )
+    fresh = _reload(case)
+    if fresh is None:
+        return
+    case = fresh
+    # Without the auto-filled target_ids: saving them unchanged would freeze today's
+    # questioned set, and a document added later would block the run.
+    current_text = yaml.safe_dump(case.resolved_study_dict(fill_targets=False), sort_keys=False)
 
     with (
         ui.dialog().props("maximized") as dialog,
@@ -119,11 +127,22 @@ def _open_custom_editor(case: Case) -> None:
                 parsed = yaml.safe_load(text) or {}
                 if not isinstance(parsed, dict):
                     raise ValueError("study.yaml must be a mapping at the top level.")
+                for key in ("features", "methods"):
+                    items = parsed.get(key, [])
+                    if not isinstance(items, list) or not all(isinstance(i, dict) for i in items):
+                        raise ValueError(f"{key} must be a list of mappings.")
                 # Strip the bits Case manages so change_recipe() can refill them
                 # (corpus.path and seed are derived from the Case).
                 parsed.pop("corpus", None)
                 case.change_recipe(CUSTOM_RECIPE_ID, overrides=parsed)
-            except (yaml.YAMLError, ValueError, CaseError) as exc:
+            except (
+                yaml.YAMLError,
+                ValueError,
+                TypeError,
+                AttributeError,
+                KeyError,
+                CaseError,
+            ) as exc:
                 status.set_text(str(exc))
                 return
             dialog.close()

@@ -23,8 +23,8 @@ def test_figure_size_double_column_is_7_inches():
 
 
 def test_apply_publication_style_uses_colorblind_palette():
-    apply_publication_style()
     import seaborn as sns
 
-    palette = sns.color_palette()
-    assert len(palette) >= 6
+    sns.set_palette("deep")
+    apply_publication_style()
+    assert sns.color_palette() == sns.color_palette("colorblind")

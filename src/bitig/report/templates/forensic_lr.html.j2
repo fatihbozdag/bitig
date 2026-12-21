@@ -58,8 +58,16 @@ img.figure { max-width: 100%; display: block; margin: 1em 0; }
 <h2>{{ result.method_name }}</h2>
 
 {% if result.lr_summary %}
+{% set has_log = result.lr_summary.log_lr is defined and result.lr_summary.log_lr not in (none, "") %}
+{% set has_lr = result.lr_summary.lr is defined and result.lr_summary.lr not in (none, "") %}
+{% if has_log and has_lr %}
 <p><strong>Log<sub>10</sub>-LR:</strong> <span class="lr-value">{{ result.lr_summary.log_lr }}</span>
 (Likelihood ratio: <span class="lr-value">{{ result.lr_summary.lr }}</span>)</p>
+{% elif has_log %}
+<p><strong>Log<sub>10</sub>-LR:</strong> <span class="lr-value">{{ result.lr_summary.log_lr }}</span></p>
+{% elif has_lr %}
+<p><strong>Likelihood ratio:</strong> <span class="lr-value">{{ result.lr_summary.lr }}</span></p>
+{% endif %}
 {% if result.lr_statement %}<p><strong>Interpretation:</strong> {{ result.lr_statement }}.</p>{% endif %}
 <p class="footnote">
 Interpreted under the flat-prior convention: LR &gt; 1 supports the same-author proposition,
@@ -67,6 +75,32 @@ LR &lt; 1 the different-author proposition. Strength follows the order-of-magnit
 scale of Nordgaard et al. (2012), adopted in ENFSI (2015), applied to max(LR, 1/LR):
 {% for label, lo, hi in ladder_rows %}{{ label }} {{ lo }}–{{ hi }}{{ "; " if not loop.last else "." }}{% endfor %}
 </p>
+{% endif %}
+
+{% if result['values'] or result.value_tables or result.values_omitted %}
+<h3>Values</h3>
+{% if result['values'] %}
+<table>
+<tr><th>value</th><th>result</th></tr>
+{% for name, value in result['values'] %}
+<tr><td>{{ name }}</td><td>{{ value }}</td></tr>
+{% endfor %}
+</table>
+{% endif %}
+{% for name, rows in result.value_tables %}
+<table>
+<tr><th colspan="2">{{ name }}</th></tr>
+{% for key, value in rows %}
+<tr><td>{{ key }}</td><td>{{ value }}</td></tr>
+{% endfor %}
+</table>
+{% endfor %}
+{% if result.values_omitted %}
+<p>Not shown here, see result.json: {{ result.values_omitted | join(", ") }}.</p>
+{% endif %}
+<p class="footnote">Values as saved by the method. A raw method score, such as a General
+Impostors score, is not a likelihood ratio. An attributed author is the nearest of the supplied
+candidates, also when the true author is not among them; the assignment is uncalibrated.</p>
 {% endif %}
 
 {% if result.figures %}
@@ -81,6 +115,16 @@ scale of Nordgaard et al. (2012), adopted in ENFSI (2015), applied to max(LR, 1/
 {% endif %}
 
 {% endfor %}
+
+{% if failed %}
+<h2>Failed methods</h2>
+<p>These methods ended with an error:</p>
+<ul>
+{% for method_id, error in failed %}
+<li><strong>{{ method_id }}</strong>: {{ error }}</li>
+{% endfor %}
+</ul>
+{% endif %}
 
 <div class="disclaimer">
 <h3>Evidentiary disclaimer</h3>

@@ -33,9 +33,10 @@ def test_delta_burrows_on_federalist() -> None:
         ],
     )
     assert result.exit_code == 0, result.stdout
-    # Fed 49 → Madison.
-    assert "Madison" in result.stdout
-    assert "fed_49" in result.stdout
+    # Fed 49 → Madison, in the observed and in the predicted column.
+    row = next(line for line in result.stdout.splitlines() if "fed_49" in line)
+    assert row.count("Madison") == 2
+    assert "yes" in row
 
 
 def test_delta_rejects_unknown_method() -> None:

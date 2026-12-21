@@ -45,6 +45,10 @@ result.values["score"]       # in [0, 1]
 result.values["wins"]        # raw winning-iteration count
 ```
 
+`verify` raises `ValueError` when a feature matrix holds NaN or infinite values. It gives a
+`UserWarning` when a known or impostor document has the same feature vector as Q: if they are
+the same text, the score is meaningless.
+
 ### Knobs
 
 | Parameter | Default | Purpose |
@@ -71,8 +75,12 @@ iteration by default and return an uncalibrated win fraction in [0, 1] — read 
 its chance level, never as a likelihood ratio. Only the corpus-level variant reports
 `chance` (= `1/(1+m)`) and a `verified` flag; its `threshold` defaults to halfway
 between chance and 1 and must exceed chance (a lower value raises `ValueError`). Their
-scores differ; a parity test checks
-they reach the same verdict on unambiguous cases.
+scores differ; a parity test checks they reach the same verdict on unambiguous cases.
+
+`chance` is the no-signal win rate only when every author has the same number of training
+documents. Otherwise the corpus-level variant gives a `UserWarning` and lists the counts in
+`training_documents_per_author`. It raises `ValueError` for `target_ids` that are not in the
+corpus.
 
 ## Unmasking
 
@@ -82,7 +90,7 @@ itself is interpretable evidence.
 *Don't use when:* your documents are short (<~1500 words per side) — Unmasking needs
 enough chunks to run cross-validation meaningfully.
 *Expect:* an accuracy curve across elimination rounds; same-author pairs show a steep
-drop, different-author pairs stay near random or above.
+drop, different-author pairs stay high (small drop).
 
 Koppel & Schler (2004). A distribution-free, long-text verification method. Chunk Q
 and K into word-windows, then iteratively:

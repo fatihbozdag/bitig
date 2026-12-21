@@ -29,7 +29,9 @@ Dosya iki aşamada doğrulanır. Yükleme aşaması biçimi denetler: her bölü
 anahtarları reddeder, bu nedenle yanlış yazılmış bir üst düzey ya da bölüm anahtarı hata
 verir. Ardından `bitig run`, her öznitelik ve yöntem parametresini aktarıldığı kurucuya göre
 denetler ve bilinmeyen bir parametre varsa çalışmayı reddeder; böylece bir yazım hatası ya
-da eskimiş bir anahtar sessizce yok sayılmak yerine yükleme sırasında hata verir.
+da eskimiş bir anahtar sessizce yok sayılmak yerine yükleme sırasında hata verir. Bir yöntem
+üzerinde etkisi olmayan bilinen ayarlar yalnızca uyarı verir; bunlar [methods](#methods) altında
+listelenmiştir.
 
 !!! note "Kabul edilir ama şu anda kullanılmaz"
     Bazı bölümler şemanın parçasıdır (dolayısıyla bunları içeren bir `study.yaml` yüklenir),
@@ -47,7 +49,7 @@ da eskimiş bir anahtar sessizce yok sayılmak yerine yükleme sırasında hata 
 | `corpus` | object | evet | Derlem yapılandırması (aşağıya bakınız) |
 | `preprocess` | object | hayır | Derlem dili; spaCy ve normalleştirme ayarları (aşağıda) |
 | `features` | list | hayır | Yöntemlerin başvurduğu öznitelik çıkarıcılar (varsayılan: yok) |
-| `methods` | list | hayır | Çalıştırılacak yöntemler (varsayılan: yok) |
+| `methods` | list | hayır | Çalıştırılacak yöntemler (varsayılan: yok; `bitig run` en az bir tane gerektirir) |
 | `output` | object | hayır | Çıktı dizini / zaman damgalama |
 | `viz` | object | hayır | *Kabul edilir ama şu anda kullanılmaz* |
 | `report` | object | hayır | *Kabul edilir ama şu anda kullanılmaz* |
@@ -65,9 +67,9 @@ corpus:
 
 | Anahtar | Açıklama |
 |---|---|
-| `path` | `.txt` dosyalarının bulunduğu dizin (zorunlu). |
-| `metadata` | `filename` sütunu ve istenen alanları içeren isteğe bağlı TSV. Verildiğinde her metin dosyasının bir satırı olmalıdır — `study.yaml` içinde bir `strict` anahtarı yoktur. |
-| `filter` | Yalnızca üst verisi her anahtarla eşleşen belgeleri tutar: tekil bir değer birebir eşleşme, bir liste ise üyelik anlamına gelir. |
+| `path` | `.txt` dosyalarının bulunduğu dizin (zorunlu; boş değer reddedilir, geçerli dizin için `.` yazın). |
+| `metadata` | `filename` sütunu ve istenen alanları içeren isteğe bağlı TSV. Verildiğinde her metin dosyasının bir satırı olmalıdır — `study.yaml` içinde bir `strict` anahtarı yoktur. Hücreleri boş bir satır yine satır sayılır; başlıktan fazla hücresi olan bir satır hata verir. Bayt sırası işareti (BOM) kabul edilir. |
+| `filter` | Yalnızca üst verisi her anahtarla eşleşen belgeleri tutar: tekil bir değer birebir eşleşme, bir liste ise üyelik anlamına gelir. TSV değerleri metindir; bu nedenle sayıları tırnak içine alın (`year: '1788'`). Hiçbir belgeyle eşleşmeyen bir filtre hata verir. |
 
 ## preprocess
 
@@ -86,7 +88,7 @@ preprocess:
 
 Her öznitelik çıkarıcı, bir `id` (yöntemler tarafından başvurulan), bir `type` ve
 doğrudan ya da bir `params:` anahtarı altında yazılan türe özgü parametreler içeren bir
-sözlüktür.
+sözlüktür. Öznitelik id'leri benzersiz olmalıdır.
 
 ### Desteklenen türler
 
@@ -104,27 +106,45 @@ sözlüktür.
 `contextual_embedding` türlerini de tanır, ancak `bitig run` bunları uygulamaz ve bunları
 kullanan bir çalışmayı reddeder. Bu türler Python API'si üzerinden kullanılabilir.
 
+`scale` varsayılanı `mfw` için `zscore`, `word_ngram`, `char_ngram` ve `function_word` için
+`none`'dur (ham sayımlar); `punctuation` her zaman ham sayım verir. Bir `delta`, `reduce` ya da
+`cluster` yöntemi ham sayım aldığında `bitig run` uyarı verir, çünkü o zaman uzaklıklara metin
+uzunluğu baskın gelir.
+
+Bir özniteliğin sözcük dağarcığı ve z-puanları, etiketsiz (sorgulanan) olanlar dahil,
+`corpus.filter` sonrasında kalan tüm belgeler üzerinde uydurulur. `--test-filter` ile çalıştırılan
+`bitig delta` ve `bitig bayesian` bunları yalnızca eğitim belgeleri üzerinde uydurur; bu nedenle
+sonuçları bir çalışmanınkinden farklı olabilir. `classify`, özniteliği her eğitim katında yeniden
+uydurur.
+
 ## methods
 
 Her yöntem, bir `id`, bir `kind`, isteğe bağlı bir `features` (öznitelik id'si), isteğe
 bağlı bir `group_by` (üst veri sütunu), isteğe bağlı bir `cv` bloğu (yalnızca classify) ve
 doğrudan ya da bir `params:` anahtarı altında yazılan parametreler içeren bir sözlüktür.
-`features` bir liste olduğunda yalnızca ilk öğesi kullanılır. `zeta`, `consensus`,
-`rolling_delta` ve `verify` doğrudan derlem üzerinde çalışır ve `features` kullanmaz.
+`id`, yöntemin yazdığı klasörün adıdır: benzersiz ve düz bir klasör adı olmalıdır (`/` ya da `\`
+içermez; `.`, `..` ya da `resolved_config.json` olamaz). `features` bir liste olduğunda yalnızca ilk
+öğesi kullanılır. `zeta`, `consensus`, `rolling_delta` ve `verify` doğrudan derlem üzerinde çalışır
+ve `features` kullanmaz.
+
+`bitig run` şu durumlarda uyarı verir: `features` birden fazla öğe içerdiğinde; `features`, `zeta`,
+`consensus`, `rolling_delta` ya da `verify` üzerinde ayarlandığında; `group_by`, `cluster` ya da
+`consensus` üzerinde ayarlandığında; `cv`, `classify` dışında bir yöntemde ayarlandığında ve
+`cv.groups_from`, `kind: loao` olmadan ayarlandığında.
 
 ### Desteklenen türler
 
 | kind | Açıklama |
 |---|---|
 | `delta` | En yakın-centroid yazar tespiti; `features` ve `group_by` gerektirir. `variant:` şunlardan biridir: `burrows` (varsayılan), `cosine`, `eder`, `eder_simple`, `argamon_linear`, `quadratic`. `method:`, `variant:` için kullanımdan kaldırılmış bir takma addır. |
-| `zeta` | Craig's Zeta; `group_by` gerektirir. Parametreler: `variant` (varsayılan `classic`, `eder`), `top_k` (varsayılan 20), `min_df`, `group_a`, `group_b` (varsayılan: en büyük iki grup). |
+| `zeta` | Craig's Zeta; `group_by` gerektirir. Parametreler: `variant` (varsayılan `classic`, `eder`), `top_k` (varsayılan 20), `min_df`, `group_a`, `group_b` (ikisi birlikte ya da hiçbiri; varsayılan: en büyük iki grup). |
 | `reduce` | Boyut indirgeme; `features` gerektirir. `variant`: `pca` (varsayılan), `mds`, `tsne`, `umap` (ek: `bitig[cluster]`); `n_components` (varsayılan 2) ve alttaki kestiricinin kendi anahtar sözcük argümanları. |
 | `cluster` | Kümeleme; `features` gerektirir. `variant`: `hierarchical` (varsayılan; `n_clusters`, `linkage`, `metric`), `kmeans` (`n_clusters`, `random_state`, `n_init`), `hdbscan` (`min_cluster_size`, `min_samples`, `metric`; ek: `bitig[cluster]`). |
 | `consensus` | Önyükleme fikir birliği ağacı. Parametreler: `mfw_bands` (varsayılan `[100, 200, 300]`), `replicates` (varsayılan 20), `subsample`, `support_threshold`, `seed`. |
-| `classify` | sklearn sınıflandırıcısı; `features` ve `group_by` gerektirir. `estimator`: `logreg` (varsayılan), `svm_linear`, `svm_rbf`, `rf`, `hgbm`. Çapraz doğrulama bir `cv:` bloğunda belirtilir (aşağıda). |
-| `bayesian` | Wallace–Mosteller yazar tespiti; `features` ve `group_by` gerektirir. Parametre: `prior_alpha` (varsayılan 1.0). Ek: `bitig[bayesian]`. |
-| `rolling_delta` | Uzun metinler üzerinde kayan Delta; `group_by` ve `target_ids` gerektirir. Parametreler: `window_size`, `step`, `base_delta`, `mfw_n`, `lowercase`. |
-| `verify` | General Impostors ile yazar doğrulama; `group_by`, `target_ids` ve `candidate` gerektirir. Parametreler: `n_iter`, `feature_frac`, `impostor_n`, `base_delta`, `mfw_n`, `lowercase`, `threshold`, `seed`. |
+| `classify` | sklearn sınıflandırıcısı; `features` ve her belgede bir `group_by` etiketi gerektirir (yoksa etiketsiz belgeleri adlarıyla bildirerek başarısız olur). `estimator`: `logreg` (varsayılan), `svm_linear`, `svm_rbf`, `rf`, `hgbm`. Çapraz doğrulama bir `cv:` bloğunda belirtilir (aşağıda). |
+| `bayesian` | Wallace–Mosteller yazar tespiti; `features` ve `group_by` gerektirir. Parametre: `prior_alpha` (varsayılan 1.0). |
+| `rolling_delta` | Uzun metinler üzerinde kayan Delta; `group_by` ve `target_ids` gerektirir. `target_ids` içindeki her öğe derlemde bir belge olmalıdır. Parametreler: `window_size`, `step`, `base_delta`, `mfw_n`, `lowercase`. |
+| `verify` | General Impostors ile yazar doğrulama; `group_by`, `target_ids` ve `candidate` gerektirir. `target_ids` içindeki her öğe derlemde bir belge olmalıdır. Parametreler: `n_iter`, `feature_frac`, `impostor_n`, `base_delta`, `mfw_n`, `lowercase`, `threshold`, `seed`. |
 
 ### cv (classify)
 
@@ -135,8 +155,8 @@ cv:
   groups_from: work         # yalnızca loao: katmanları gruplayan üst veri sütunu
 ```
 
-`loao`, `groups_from` gerektirir ve bu sütun `group_by` sütununun birebir yeniden
-etiketlenmiş hâli olmamalıdır.
+`loao`, `groups_from` gerektirir. Her `group_by` değeri yalnızca bir grupta geçiyorsa reddedilir
+(`group_by` sütununun yeniden etiketlenmiş hâli ya da yazarlar için uyruk gibi bir kabalaştırma).
 
 ## output
 

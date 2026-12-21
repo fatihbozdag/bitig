@@ -28,13 +28,14 @@ Stamatatos, E. (2013). On the robustness of authorship attribution based on char
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
-from typing import Literal
+from collections.abc import Iterable, Sequence
+from typing import Literal, get_args
 
 import numpy as np
 
 from bitig.corpus import Corpus
-from bitig.features.base import BaseFeatureExtractor
+from bitig.features.base import BaseFeatureExtractor, _check_choice
+from bitig.plumbing.textnorm import fold_lower
 
 Category = Literal[
     "prefix",  # word-start + char-internal ("the" in "there")
@@ -100,9 +101,14 @@ def classify_ngram(ngram: str, left: str, right: str) -> Category:
     return "mid_word"
 
 
-def _validate_categories(categories: Iterable[Category] | None) -> tuple[Category, ...]:
+def _validate_categories(categories: Sequence[Category] | None) -> tuple[Category, ...]:
     if categories is None:
         return _ALL_CATEGORIES
+    # Sets and generators cannot be serialised for the provenance hash in transform.
+    if not isinstance(categories, (list, tuple)):
+        raise TypeError(
+            f"categories must be a list or tuple of names; got {type(categories).__name__}"
+        )
     validated = tuple(categories)
     for c in validated:
         if c not in _ALL_CATEGORIES:
@@ -138,7 +144,7 @@ class CategorizedCharNgramExtractor(BaseFeatureExtractor):
     n : int
         N-gram order (fixed int, no range — ranges are an easy extension but complicate the
         classification logic enough to be deferred).
-    categories : iterable of Category, optional
+    categories : list or tuple of Category, optional
         Which categories to retain. Default: all 7. Set to ``("prefix", "suffix")`` to get
         the cross-topic-robust affix-only feature set that Sapkota et al. recommend.
     scale : {"none", "zscore", "l1", "l2"}
@@ -160,7 +166,7 @@ class CategorizedCharNgramExtractor(BaseFeatureExtractor):
         self,
         n: int = 3,
         *,
-        categories: Iterable[Category] | None = None,
+        categories: Sequence[Category] | None = None,
         scale: Scale = "none",
         lowercase: bool = False,
     ) -> None:
@@ -176,9 +182,10 @@ class CategorizedCharNgramExtractor(BaseFeatureExtractor):
         self._column_stds: np.ndarray | None = None
 
     def _fit(self, corpus: Corpus) -> None:
+        _check_choice("scale", self.scale, get_args(Scale))
         vocab: set[str] = set()
         for doc in corpus.documents:
-            text = doc.text.lower() if self.lowercase else doc.text
+            text = fold_lower(doc.text) if self.lowercase else doc.text
             for ngram, left, right in _iter_ngrams_with_context(text, self.n):
                 category = classify_ngram(ngram, left, right)
                 if category in self._keep_categories:
@@ -212,7 +219,7 @@ class CategorizedCharNgramExtractor(BaseFeatureExtractor):
         index = {tok: i for i, tok in enumerate(self._vocabulary)}
         X = np.zeros((len(corpus), len(self._vocabulary)), dtype=float)  # noqa: N806
         for row, doc in enumerate(corpus.documents):
-            text = doc.text.lower() if self.lowercase else doc.text
+            text = fold_lower(doc.text) if self.lowercase else doc.text
             for ngram, left, right in _iter_ngrams_with_context(text, self.n):
                 category = classify_ngram(ngram, left, right)
                 if category in self._keep_categories:

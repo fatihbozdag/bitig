@@ -1,5 +1,5 @@
 """Forensic page — authorship verification (Unmasking / General Impostors),
-topic-invariance distortion, and LR-framed reporting.
+topic-invariance distortion, and uncalibrated score output.
 
 This page covers the clean subset of the ``bitig.forensic`` API that can be
 driven end-to-end from directory paths and a single questioned file.
@@ -14,10 +14,12 @@ from typing import Any
 
 from nicegui import ui
 
+from bitig.corpus import Corpus
 from bitig.features import CharNgramExtractor, MFWExtractor
 from bitig.forensic import GeneralImpostors, Unmasking, distort_corpus
 from bitig.gui.background import io_bound
 from bitig.gui.filepicker import is_native_available, pick_file, pick_folder
+from bitig.gui.helpers import LANGUAGE_CHOICES, md_code, md_exception, required_number
 from bitig.gui.layout import page_shell
 from bitig.gui.state import get_state
 from bitig.io import load_corpus
@@ -44,6 +46,23 @@ def _build_extractor(kind: str) -> Any:
     raise ValueError(f"unknown extractor kind {kind!r}")
 
 
+def _impostor_matrices(
+    extractor: Any, questioned: Corpus, known: Corpus, impostors: Corpus
+) -> tuple[Any, Any, Any]:
+    """Fit on all three corpora together, then transform each (runs in a worker thread)."""
+    extractor.fit(
+        Corpus(
+            documents=[*known.documents, *impostors.documents, *questioned.documents],
+            language=questioned.language,
+        )
+    )
+    return (
+        extractor.transform(questioned),
+        extractor.transform(known),
+        extractor.transform(impostors),
+    )
+
+
 @ui.page("/forensic")
 def forensic_page() -> None:
     state = get_state()
@@ -68,7 +87,7 @@ def forensic_page() -> None:
             ).classes("flex-1")
 
             async def browse_known() -> None:
-                chosen = await pick_folder("Select known-author corpus")
+                chosen = await pick_folder()
                 if chosen:
                     known_input.value = chosen
 
@@ -88,7 +107,6 @@ def forensic_page() -> None:
 
             async def browse_questioned() -> None:
                 chosen = await pick_file(
-                    "Select questioned document",
                     file_types=("Text files (*.txt)", "All files (*.*)"),
                 )
                 if chosen:
@@ -109,7 +127,7 @@ def forensic_page() -> None:
             ).classes("flex-1")
 
             async def browse_impostors() -> None:
-                chosen = await pick_folder("Select impostor-pool corpus")
+                chosen = await pick_folder()
                 if chosen:
                     impostors_input.value = chosen
 
@@ -119,6 +137,10 @@ def forensic_page() -> None:
             imp_btn.set_enabled(native)
             if not native:
                 imp_btn.tooltip(browse_hint)
+
+        language_select = ui.select(
+            options=LANGUAGE_CHOICES, value=state.language, label="Language"
+        ).classes("w-64")
 
         # --- Distortion ------------------------------------------------------
         ui.markdown("### Topic-invariance distortion (optional)")
@@ -158,6 +180,8 @@ def forensic_page() -> None:
             spinner = ui.spinner(size="lg").classes("hidden")
 
         async def do_verify() -> None:
+            verify_btn.set_enabled(False)
+            language = language_select.value
             spinner.classes(remove="hidden")
             status.set_content("**running…**")
             output.set_content("")
@@ -169,7 +193,7 @@ def forensic_page() -> None:
                 if not questioned_path.is_file():
                     raise ValueError(f"questioned path {questioned_path} is not a file")
 
-                known = await io_bound(load_corpus, known_path, language=state.language)
+                known = await io_bound(load_corpus, known_path, language=language)
                 # Wrap the questioned .txt in a one-document corpus by staging
                 # its parent dir is not safe; construct via load_corpus on the
                 # parent and filter — simpler to just read the text and pass it.
@@ -185,8 +209,8 @@ def forensic_page() -> None:
                 if verifier_kind == "unmasking":
                     extractor = _build_extractor(feature_kind_select.value)
                     unmasking = Unmasking(
-                        chunk_size=int(chunk_size_input.value),
-                        n_rounds=int(n_rounds_input.value),
+                        chunk_size=int(required_number(chunk_size_input, "chunk_size")),
+                        n_rounds=int(required_number(n_rounds_input, "n_rounds")),
                         seed=42,
                     )
                     result = await io_bound(
@@ -203,7 +227,7 @@ def forensic_page() -> None:
                     if not impostors_path.is_dir():
                         raise ValueError(f"impostor-pool path {impostors_path} is not a directory")
                     impostors_corpus = await io_bound(
-                        load_corpus, impostors_path, language=state.language
+                        load_corpus, impostors_path, language=language
                     )
                     if distortion_switch.value:
                         impostors_corpus = await io_bound(
@@ -213,34 +237,28 @@ def forensic_page() -> None:
                         )
                     extractor = _build_extractor(feature_kind_select.value)
                     # Build matrices: questioned needs to be a Corpus too.
-                    from bitig.corpus import Corpus, Document
+                    from bitig.corpus import Document
 
                     q_corpus = Corpus(
                         documents=[Document(id=questioned_path.stem, text=q_text)],
-                        language=state.language,
+                        language=language,
                     )
-                    fit_corpus = Corpus(
-                        documents=[
-                            *known.documents,
-                            *impostors_corpus.documents,
-                            *q_corpus.documents,
-                        ],
-                        language=state.language,
+                    gi = GeneralImpostors(
+                        n_iterations=int(required_number(gi_iter_input, "n_iterations")), seed=42
                     )
-                    extractor.fit(fit_corpus)
-                    q_fm = extractor.transform(q_corpus)
-                    k_fm = extractor.transform(known)
-                    i_fm = extractor.transform(impostors_corpus)
-                    gi = GeneralImpostors(n_iterations=int(gi_iter_input.value), seed=42)
+                    q_fm, k_fm, i_fm = await io_bound(
+                        _impostor_matrices, extractor, q_corpus, known, impostors_corpus
+                    )
                     result = await io_bound(gi.verify, questioned=q_fm, known=k_fm, impostors=i_fm)
                 else:  # pragma: no cover — select is bounded
                     raise ValueError(f"unknown verifier {verifier_kind!r}")
             except Exception as exc:
-                spinner.classes(add="hidden")
-                status.set_content(f"**failed:** {type(exc).__name__}: {exc}")
+                status.set_content(f"**failed:** {md_exception(exc)}")
                 return
+            finally:
+                spinner.classes(add="hidden")
+                verify_btn.set_enabled(True)
 
-            spinner.classes(add="hidden")
             status.set_content("**done.**")
             lines = [f"**method:** `{result.method_name}`"]
             scalars = {
@@ -249,7 +267,11 @@ def forensic_page() -> None:
                 if isinstance(v, (int, float, str, bool))
             }
             for k, v in scalars.items():
-                lines.append(f"- **{k}**: `{v}`")
+                lines.append(f"- **{md_code(k)}**: {md_code(v)}")
+            curve = (result.values or {}).get("accuracy_curve")
+            if curve is not None:
+                values = ", ".join(f"{a:.2f}" for a in curve)
+                lines.append(f"- **`accuracy_curve`** (one value per round): `{values}`")
             output.set_content("\n".join(lines) or "_(no scalar output)_")
 
         verify_btn.on_click(do_verify)

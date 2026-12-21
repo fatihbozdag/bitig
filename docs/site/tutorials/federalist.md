@@ -6,7 +6,7 @@ Federalist Papers.
 ## Background
 
 The Federalist Papers (1787–1788) were published under the pseudonym *Publius* to
-argue for ratification of the US Constitution. Authorship of 73 papers is known
+argue for ratification of the US Constitution. Authorship of 70 papers is known
 (Hamilton, Madison, Jay); the rest are either joint work or disputed between Hamilton and
 Madison. Mosteller & Wallace (1964) used word-frequency Bayesian inference to attribute the
 disputed papers to Madison — a result later stylometric studies have broadly supported.
@@ -47,11 +47,12 @@ This scaffolds a project directory with an empty `corpus/` and a starter `study.
 
 The repo's [`examples/federalist/`](https://github.com/fatihbozdag/bitig/tree/main/examples/federalist)
 directory has all 85 papers as individual `.txt` files plus a ready-made
-`metadata.tsv`. Copy `corpus/` and `metadata.tsv` over, or follow the example's
-own `README.md` to build it from Project Gutenberg. Each file holds only the essay body,
+`metadata.tsv`. Copy `corpus/` and `metadata.tsv` over. Each file holds only the essay body,
 from the salutation "To the People of the State of New York" on: the Project Gutenberg
 header (paper number, title, newspaper and date, author byline) has been stripped, so the
-author names in it cannot leak into the features.
+author names in it cannot leak into the features. Five files (Nos. 36, 56, 68, 70 and 77)
+still end with a short Project Gutenberg editorial note marked `E1`, and all of them except
+No. 68 keep both variant readings of the passage it refers to.
 
 `metadata.tsv` has one row per paper with: `filename`, `author`, `role`, `notes`.
 `role` is `train` for the 71 single-author papers, `test` for the 11 disputed papers
@@ -169,12 +170,14 @@ probabilities**. Read them as a ranking of candidates, not as a measure of certa
 ## 6. Render figures
 
 `bitig run` already writes the default figures listed above, but its PCA scatter is not
-coloured by author. The example ships a `render_figures.py` that redraws the PCA scatter
+coloured by author, because the `pca` method above sets no `group_by`. The example ships a `render_figures.py` that redraws the PCA scatter
 coloured by author, plus the dendrogram and Zeta plot:
 
 ```bash
-python examples/federalist/render_figures.py results/demo corpus/metadata.tsv
+python /path/to/bitig/examples/federalist/render_figures.py results/demo corpus/metadata.tsv
 ```
+
+`/path/to/bitig` is a clone of the repository.
 
 This produces `pca.png`, `ward.png`, and `zeta.png` inside the matching method directories.
 The figure titles say "MFW=500" because the script was written for the example's own
@@ -186,8 +189,8 @@ The figure titles say "MFW=500" because the script was written for the example's
 bitig report results/demo --output results/demo/report.html
 ```
 
-Open the HTML in a browser — you get a single-page report with the method sections,
-embedded figures, and a provenance section.
+Open the HTML in a browser — you get a single-page report with the result values,
+parameters and embedded figures of each method, and a provenance section.
 
 ## Expected outcome
 

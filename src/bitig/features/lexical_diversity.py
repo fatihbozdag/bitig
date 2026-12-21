@@ -11,7 +11,8 @@ from collections.abc import Callable
 import numpy as np
 
 from bitig.corpus import Corpus
-from bitig.features.base import BaseFeatureExtractor
+from bitig.features.base import BaseFeatureExtractor, _check_name_list
+from bitig.plumbing.textnorm import fold_lower
 
 _WORD_RE = re.compile(r"[^\W\d_]+", flags=re.UNICODE)
 
@@ -19,7 +20,7 @@ _DEFAULT_INDICES = ("ttr", "yules_k")
 
 
 def _tokens(text: str) -> list[str]:
-    return [t.lower() for t in _WORD_RE.findall(text)]
+    return [fold_lower(t) for t in _WORD_RE.findall(text)]
 
 
 def _ttr(tokens: list[str]) -> float:
@@ -73,7 +74,15 @@ def _mattr(tokens: list[str], window: int = 100) -> float:
     """Moving-Average Type-Token Ratio."""
     if len(tokens) < window:
         return _ttr(tokens)
-    ratios = [len(set(tokens[i : i + window])) / window for i in range(len(tokens) - window + 1)]
+    # Slide one count table along the text instead of rebuilding a set at every position.
+    counts = Counter(tokens[:window])
+    ratios = [len(counts) / window]
+    for leaving, entering in zip(tokens, tokens[window:], strict=False):
+        counts[leaving] -= 1
+        if counts[leaving] == 0:
+            del counts[leaving]
+        counts[entering] += 1
+        ratios.append(len(counts) / window)
     return float(np.mean(ratios))
 
 
@@ -122,11 +131,16 @@ def _hdd(tokens: list[str], sample_size: int = 42) -> float:
         return math.nan  # undefined below the sample size (0.0 read as "no diversity")
     n = len(tokens)
     freq = Counter(tokens)
+    all_samples = comb(n, sample_size)
+    # P(at least one) = 1 - P(none) = 1 - C(n-f, sample) / C(n, sample); the same for all
+    # words of equal frequency. comb() is 0 when sample > n-f.
+    contribution = {
+        f: (1 - comb(n - f, sample_size) / all_samples) / sample_size for f in set(freq.values())
+    }
+    # Summed word by word, not multiplied by class size, to keep the float result unchanged.
     total = 0.0
     for f in freq.values():
-        # P(at least one) = 1 - P(none) = 1 - C(n-f, sample) / C(n, sample)
-        p_none = comb(n - f, sample_size) / comb(n, sample_size) if sample_size <= n - f else 0.0
-        total += (1 - p_none) / sample_size
+        total += contribution[f]
     return total
 
 
@@ -146,10 +160,11 @@ class LexicalDiversityExtractor(BaseFeatureExtractor):
     feature_type = "lexical_diversity"
 
     def __init__(self, indices: list[str] | tuple[str, ...] = _DEFAULT_INDICES) -> None:
-        self.indices = list(indices)
+        self.indices = indices
 
     def _fit(self, corpus: Corpus) -> None:
         del corpus
+        _check_name_list("indices", self.indices)
         unknown = [i for i in self.indices if i not in _INDEX_FN]
         if unknown:
             raise ValueError(f"LexicalDiversityExtractor: unknown indices {unknown}")

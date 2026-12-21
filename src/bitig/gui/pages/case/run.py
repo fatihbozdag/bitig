@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 from nicegui import ui
 
 from bitig.case_run import perform_run
@@ -9,7 +11,8 @@ from bitig.cases import Case
 from bitig.gui.background import io_bound
 from bitig.gui.case_layout import case_shell
 from bitig.gui.pages.case._helpers import resolve_case, short_hash
-from bitig.gui.state import get_state
+
+_log = logging.getLogger(__name__)
 
 
 @ui.page("/case/{case_id}/run")
@@ -18,7 +21,6 @@ def case_run_page(case_id: str) -> None:
     if case is None:
         ui.label(f"Case not found: {case_id}").classes("p-6")
         return
-    get_state().current_case_id = case_id
 
     with case_shell(case, "run"):
         _render_body(case)
@@ -75,11 +77,18 @@ def _render_body(case: Case) -> None:
         try:
             outcome = await io_bound(perform_run, case)
         except Exception as exc:
+            if log_box.is_deleted:
+                _log.exception("run of case %s failed after its page was closed", case.record.id)
+                return
             # perform_run classifies runner failures itself; this catches the
             # rest (e.g. the app shutting down) so the button is not left dead.
             status_label.set_text("failed")
             log_box.push(f"{type(exc).__name__}: {exc}")
             run_btn.set_enabled(not case.record.signed)
+            return
+
+        # The user may have left the page meanwhile; perform_run has recorded the run.
+        if log_box.is_deleted:
             return
 
         for m in outcome.methods:

@@ -5,7 +5,9 @@ from __future__ import annotations
 from pathlib import Path
 
 import typer
+import yaml
 from rich.console import Console
+from rich.markup import escape
 
 from bitig.runner import failed_methods, run_study
 
@@ -30,13 +32,19 @@ def run_command(
     """
     try:
         run_dir = run_study(config, output_dir=output, run_name=name, overwrite=overwrite)
-    except (FileExistsError, ValueError) as exc:
-        console.print(f"[red]error:[/red] {exc}")
+    except (OSError, ValueError, yaml.YAMLError) as exc:
+        message = str(exc)
+        if isinstance(exc, OSError) and not isinstance(exc, FileExistsError):
+            # str() of e.g. NotADirectoryError(path) is only the path.
+            message = f"{type(exc).__name__}: {message}"
+        console.print(f"[red]error:[/red] {escape(message)}")
         raise typer.Exit(code=1) from exc
     failed = failed_methods(run_dir)
     if failed:
-        console.print(f"[red]run finished with {len(failed)} failed method(s)[/red] {run_dir}")
+        console.print(
+            f"[red]run finished with {len(failed)} failed method(s)[/red] {escape(str(run_dir))}"
+        )
         for method_id, error in failed.items():
-            console.print(f"  ✗ {method_id}: {error}")
+            console.print(f"  ✗ {escape(f'{method_id}: {error}')}")
         raise typer.Exit(code=1)
-    console.print(f"[green]run complete[/green] {run_dir}")
+    console.print(f"[green]run complete[/green] {escape(str(run_dir))}")

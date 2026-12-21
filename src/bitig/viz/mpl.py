@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import textwrap
+import warnings
+
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -23,7 +26,18 @@ def plot_dendrogram(
     orientation: str = "top",
 ) -> Figure:
     fig, ax = plt.subplots(figsize=figure_size("one_and_half"))
-    scipy_dendrogram(linkage_matrix, labels=labels, orientation=orientation, ax=ax)
+    leaves_on_x = orientation in ("top", "bottom")
+    scipy_dendrogram(
+        linkage_matrix,
+        labels=labels,
+        orientation=orientation,
+        leaf_rotation=90 if leaves_on_x else 0,
+        ax=ax,
+    )
+    if leaves_on_x:
+        ax.set_ylabel("distance")
+    else:
+        ax.set_xlabel("distance")
     ax.set_title(title)
     fig.tight_layout()
     return fig
@@ -64,10 +78,11 @@ def plot_distance_heatmap(
     cmap: str = "viridis",
 ) -> Figure:
     fig, ax = plt.subplots(figsize=figure_size("one_and_half"))
+    ticks = labels if labels is not None else "auto"
     sns.heatmap(
         distances,
-        xticklabels=labels,
-        yticklabels=labels,
+        xticklabels=ticks,
+        yticklabels=ticks,
         cmap=cmap,
         square=True,
         ax=ax,
@@ -85,9 +100,8 @@ def plot_confusion_matrix(
     normalize: bool = False,
     title: str = "Confusion matrix",
 ) -> Figure:
-    cm = confusion_matrix(y_true, y_pred)
-    if normalize:
-        cm = cm / cm.sum(axis=1, keepdims=True)
+    # sklearn's own normalisation gives 0, not NaN, for a class that never occurs in y_true.
+    cm = confusion_matrix(y_true, y_pred, normalize="true" if normalize else None)
     labels = sorted(set(np.concatenate([y_true, y_pred])))
     fig, ax = plt.subplots(figsize=figure_size("single"))
     sns.heatmap(
@@ -122,6 +136,23 @@ def plot_feature_importance(
     return fig
 
 
+def _clade_members(clade: str, leaves: set[str]) -> list[str] | None:
+    """Split a comma-joined support key into leaf ids that may themselves contain commas.
+
+    Returns None when the key cannot be read, or can be read in more than one way.
+    """
+    parts = clade.split(",")
+    # readings[i]: the ways to read parts[i:] as leaf ids; two are enough to see ambiguity.
+    readings: list[list[list[str]]] = [[] for _ in parts] + [[[]]]
+    for i in reversed(range(len(parts))):
+        for j in range(i + 1, len(parts) + 1):
+            leaf = ",".join(parts[i:j])
+            if leaf in leaves:
+                readings[i] += [[leaf, *rest] for rest in readings[j]]
+        readings[i] = readings[i][:2]
+    return readings[0][0] if len(readings[0]) == 1 else None
+
+
 def plot_bootstrap_consensus_tree(
     support: dict[str, float],
     leaves: list[str],
@@ -149,13 +180,30 @@ def plot_bootstrap_consensus_tree(
     # Pairwise consensus distance: 1 - max support of any clade containing both.
     D = np.ones((n, n), dtype=float)  # noqa: N806
     np.fill_diagonal(D, 0.0)
+    commas_in_ids = any("," in leaf for leaf in leaves)
+    unreadable = 0
     for clade_str, freq in support.items():
-        members = [m.strip() for m in clade_str.split(",")]
+        if commas_in_ids:
+            parsed = _clade_members(clade_str, set(leaves))
+            if parsed is None:
+                unreadable += 1
+                continue
+            members = parsed
+        else:
+            members = [m.strip() for m in clade_str.split(",")]
         ids = [idx[m] for m in members if m in idx]
         for i in ids:
             for j in ids:
                 if i != j:
                     D[i, j] = min(D[i, j], 1.0 - float(freq))
+
+    if unreadable:
+        warnings.warn(
+            f"{unreadable} of {len(support)} clades are missing from the consensus plot: "
+            "document ids contain commas, so their support keys cannot be split reliably",
+            UserWarning,
+            stacklevel=2,
+        )
 
     Z = scipy_linkage(squareform(D, checks=False), method="average")  # noqa: N806
 
@@ -221,15 +269,22 @@ def plot_rolling_delta(
         for author, dcol in zip(authors, distance_cols, strict=True):
             ax.plot(x, sub[dcol].to_numpy(), label=author, color=color_for[author], lw=1.2)
         # Highlight winning author per window with a thin coloured strip on the bottom.
-        ymin, ymax = ax.get_ylim()
-        strip = (ymax - ymin) * 0.04
-        for _, row in sub.iterrows():
+        # Each window's strip runs to the start of the next one.
+        starts = x.astype(float)
+        if len(starts) > 1:
+            step = float(np.median(np.diff(starts)))
+        elif x_axis == "window_start_token" and "window_end_token" in sub.columns:
+            step = float(sub["window_end_token"].iloc[0]) - starts[0]
+        else:
+            step = 1.0
+        ends = np.append(starts[1:], starts[-1] + step)
+        for start, end, winner in zip(starts, ends, sub["nearest_author"], strict=True):
             ax.axvspan(
-                row[x_axis],
-                row[x_axis] + 1,
+                start,
+                end,
                 ymin=0,
-                ymax=strip / (ymax - ymin) if ymax > ymin else 0.04,
-                color=color_for.get(row["nearest_author"], "#888"),
+                ymax=0.04,
+                color=color_for.get(winner, "#888"),
                 alpha=0.55,
                 lw=0,
             )
@@ -490,6 +545,14 @@ def plot_imposters_scores(
     return fig
 
 
+def _shared_label(words: list[str], *, max_words: int, width: int = 20) -> str:
+    """Wrap the words at one point into a small text block; the strongest come first."""
+    text = ", ".join(words[:max_words])
+    if len(words) > max_words:
+        text += f", +{len(words) - max_words} more"
+    return textwrap.fill(text, width=width, break_long_words=False, break_on_hyphens=False)
+
+
 def plot_zeta(
     df_a: pd.DataFrame,
     df_b: pd.DataFrame,
@@ -503,8 +566,21 @@ def plot_zeta(
     for side, marker, color in [(label_a, "o", "#1f77b4"), (label_b, "s", "#d62728")]:
         sub = df[df["side"] == side]
         ax.scatter(sub["prop_a"], sub["prop_b"], marker=marker, color=color, label=side)
-        for _, row in sub.iterrows():
-            ax.annotate(row["word"], (row["prop_a"], row["prop_b"]), fontsize=6)
+        # With few documents many words share a point: one label per point, not one per word.
+        # Labels grow towards the diagonal so that they stay inside the axes; the more points
+        # there are, the fewer words each label can show without covering its neighbours.
+        points = sub.groupby(["prop_a", "prop_b"], sort=False)["word"]
+        for (prop_a, prop_b), words in points:
+            below = prop_a > prop_b
+            ax.annotate(
+                _shared_label(list(words), max_words=max(1, 45 // points.ngroups)),
+                (prop_a, prop_b),
+                xytext=(-4, 4) if below else (4, -4),
+                textcoords="offset points",
+                ha="right" if below else "left",
+                va="bottom" if below else "top",
+                fontsize=6,
+            )
     ax.plot([0, 1], [0, 1], "--", color="grey", alpha=0.3)
     ax.set_xlabel(f"proportion in {label_a}")
     ax.set_ylabel(f"proportion in {label_b}")

@@ -29,5 +29,5 @@ def test_bayesian_attributes_fed_49_to_madison() -> None:
         ],
     )
     assert result.exit_code == 0, result.stdout
-    assert "fed_49" in result.stdout
-    assert "Madison" in result.stdout
+    row = next(line for line in result.stdout.splitlines() if "fed_49" in line)
+    assert row.count("Madison") == 2  # observed and predicted

@@ -91,7 +91,7 @@ def test_mfw_transform_uses_fitted_vocabulary():
 
 def test_mfw_case_folding_by_default_is_off():
     corpus = _corpus("The the THE", "the Cat cat")
-    mfw = MFWExtractor(n=5, scale="none", lowercase=False)
+    mfw = MFWExtractor(n=5, scale="none")  # no lowercase= : the default is under test
     fm = mfw.fit_transform(corpus)
     # Without lowercasing, 'The' and 'THE' are distinct tokens.
     assert "the" in fm.feature_names

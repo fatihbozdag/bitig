@@ -121,18 +121,22 @@ def _new_case_dialog(on_created: Callable[[], None]) -> None:
         status = ui.label("").classes("bitig-err text-sm")
 
         def submit() -> None:
+            title = (title_input.value or "").strip()
+            examiner = (examiner_input.value or "").strip()
+            if not title or not examiner:  # both are printed in the report and the seal
+                status.set_text("Title and examiner are required.")
+                return
             try:
                 case = Case.create(
                     state.cases_dir,
                     id=(id_input.value or "").strip(),
-                    title=(title_input.value or "").strip(),
-                    examiner=(examiner_input.value or "").strip(),
+                    title=title,
+                    examiner=examiner,
                     recipe=recipe_select.value,
                 )
             except (CaseError, KeyError, ValueError) as exc:
                 status.set_text(str(exc))
                 return
-            state.current_case_id = case.record.id
             dialog.close()
             on_created()
             ui.navigate.to(f"/case/{case.record.id}/evidence")

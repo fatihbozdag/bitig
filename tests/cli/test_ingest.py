@@ -59,13 +59,14 @@ def test_ingest_reports_cache_hits_on_rerun(tmp_path: Path) -> None:
         ["ingest", str(FIXTURES), "--cache-dir", str(cache_dir), "--spacy-model", "en_core_web_sm"],
     )
     assert first.exit_code == 0
+    assert "0 cached, 4 newly parsed" in first.stdout
 
     second = runner.invoke(
         app,
         ["ingest", str(FIXTURES), "--cache-dir", str(cache_dir), "--spacy-model", "en_core_web_sm"],
     )
     assert second.exit_code == 0
-    assert "cached" in second.stdout.lower() or "cache" in second.stdout.lower()
+    assert "4 cached, 0 newly parsed" in second.stdout
 
 
 def test_ingest_cli_accepts_language_flag(tmp_path, monkeypatch) -> None:

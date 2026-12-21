@@ -7,6 +7,9 @@
 `--metadata/-m` aracılığıyla da bir üst veri TSV dosyası alır (bir `filename` sütunu ve
 istenen alanlar, örn. `author`). Seçenekler komuttan komuta değişir — aşağıda listelenmiştir.
 
+Hatalı yol, bozuk üst veri ya da geçersiz değer gibi yanlışlar tek bir `error:` satırı yazdırır ve
+sıfırdan farklı bir kodla çıkar. Tam hata izini görmek için `BITIG_DEBUG=1` ayarlayın.
+
 ## Proje iskeleti
 
 ### `bitig init <name>`
@@ -21,7 +24,7 @@ Oluşturulanlar:
 
 ```
 my-study/
-├── corpus/          # .txt dosyalarını (ve isteğe bağlı metadata.tsv'yi) buraya bırakın
+├── corpus/          # .txt dosyalarını ve metadata.tsv'yi buraya bırakın
 ├── results/         # bitig run her çalıştırma için buraya bir klasör yazar
 ├── reports/         # bitig report ile oluşturduğunuz raporlar için
 ├── .bitig/cache/    # spaCy DocBin önbelleği
@@ -34,8 +37,9 @@ my-study/
 - `--language, -l` — `study.yaml` dosyasına yazılan proje dili (varsayılan `en`)
 - `--force` — dizin boş olmasa bile eksik dosyaları tamamlar
 
-`metadata.tsv` oluşturulmaz; siz bir dosya sağlayana kadar `study.yaml` içindeki `metadata:`
-satırı yorum satırı olarak kalır.
+`metadata.tsv` oluşturulmaz, ancak oluşturulan çalışma bir tane gerektirir: tek yöntemi yazara göre
+gruplanmış Delta'dır. `corpus/metadata.tsv` dosyasını (`filename` ve `author` sütunlarıyla) ekleyin
+ve `study.yaml` içindeki `metadata:` satırının yorumunu kaldırın.
 
 ## İçe aktarma
 
@@ -50,7 +54,9 @@ bitig ingest corpus/ --metadata corpus/metadata.tsv [--no-strict] [--spacy-model
 - `--metadata, -m` — dosya adlarını üst veri alanlarına eşleyen TSV
 - `--strict` (varsayılan) / `--no-strict` — her dosya için bir üst veri satırı gerektirir / gerektirmez
 - `--cache-dir` — önbellek konumu (varsayılan `.bitig/cache`)
-- `--spacy-model` — yüklenecek spaCy modeli (varsayılan: `en_core_web_trf`)
+- `--spacy-model` — yüklenecek spaCy modeli (varsayılan: `--language` değerinden belirlenir, bkz.
+  [Diller](../concepts/languages.md)); açıkça verilen bir model, Türkçe için de her zaman spaCy ile
+  yüklenir
 - `--exclude` — atlanacak spaCy işlem hattı bileşeni (tekrarlanabilir)
 - `--language, -l` — derlem dil kodu (varsayılan `en`)
 
@@ -73,8 +79,11 @@ bitig features corpus/ --metadata corpus/metadata.tsv --type mfw --n 500 [--outp
 ```
 
 - `--type` — `mfw` (varsayılan), `word_ngram`, `char_ngram`, `function_word`, `punctuation`
-- `--n` — `mfw` için ilk N, ya da n-gram derecesi (varsayılan 1000)
-- `--min-df` (yalnızca mfw), `--scale` (`none`, `zscore`, `l1`, `l2`), `--lowercase` (yalnızca mfw)
+- `--n` — `mfw` için ilk N (varsayılan 1000), ya da n-gram derecesi (varsayılan `char_ngram` için 3,
+  `word_ngram` için 1)
+- `--scale` — `none`, `zscore`, `l1` ya da `l2` (varsayılan `mfw` ve n-gram türleri için `zscore`,
+  `function_word` için `none`); ham sayım yazan `punctuation` ile hata verir
+- `--min-df`, `--lowercase` — yalnızca `mfw`
 - `--output, -o` — parquet yolu (varsayılan `features.parquet`)
 
 Diğer çıkarıcılar (`lexical_diversity`, `readability`, sözcük türü ve bağımlılık
@@ -84,20 +93,27 @@ kullanılabilir.
 ## Yöntemler
 
 Her yöntem komutu derlemden kendi MFW matrisini oluşturur. Seçenekler komuta özgüdür;
-yalnızca `cluster`, `consensus` ve `classify` `--seed` alır (varsayılan 42).
+yalnızca `reduce`, `cluster`, `consensus` ve `classify` `--seed` alır (varsayılan 42).
 
 | Komut | İşlev | Başlıca seçenekler |
 |---|---|---|
-| `bitig delta <path>` | Delta'yı uygular, belge başına yazar tespitlerini yazdırır | `-m` (zorunlu), `--method {burrows,argamon,eder,eder_simple,cosine,quadratic}`, `--mfw 1000`, `--mfw-min 2`, `--group-by author`, `--test-filter role=test` |
-| `bitig zeta <path>` | İki grup arasında Craig's Zeta karşılaştırması | `-m` (zorunlu), `--group-by author`, `--variant {classic,eder}`, `--top-k 20`, `--group-a X --group-b Y` (varsayılan: en büyük iki grup) |
-| `bitig reduce <path>` | Boyut indirgeme → parquet | `--method {pca,mds,tsne,umap}`, `--n-components 2`, `--mfw 500`, `-o reduce.parquet` |
+| `bitig delta <path>` | Delta'yı uygular, belge başına yazar tespitlerini yazdırır | `-m` (zorunlu), `--method {burrows,argamon_linear,eder,eder_simple,cosine,quadratic}`, `--mfw 1000`, `--mfw-min 2`, `--group-by author`, `--test-filter role=test` |
+| `bitig zeta <path>` | İki grup arasında Craig's Zeta karşılaştırması | `-m` (zorunlu), `--group-by author`, `--variant {classic,eder}`, `--top-k 20`, `--group-a X --group-b Y` (ikisi birlikte ya da hiçbiri; varsayılan: en büyük iki grup) |
+| `bitig reduce <path>` | Boyut indirgeme → parquet | `--method {pca,mds,tsne,umap}`, `--n-components 2`, `--mfw 500`, `--seed`, `-o reduce.parquet` |
 | `bitig cluster <path>` | Kümeleme → parquet + özet | `--method {hierarchical,kmeans,hdbscan}`, `--n-clusters 2`, `--linkage ward`, `--mfw 500`, `--seed`, `-o cluster.parquet` |
 | `bitig consensus <path>` | Önyükleme fikir birliği ağacı → Newick | `--bands 100,200,300,400,500`, `--replicates 100`, `--subsample 0.8`, `--support-threshold 0.5`, `--seed`, `-o consensus.nwk` |
-| `bitig classify <path>` | sklearn sınıflandırıcısı + stilometri uyumlu çapraz doğrulama, yazar başına ölçütler | `-m` (zorunlu), `--estimator {logreg,svm_linear,svm_rbf,rf,hgbm}`, `--cv-kind {stratified,loao,leave_one_text_out}`, `--groups-by COL` (`loao` için), `--folds 5`, `--group-by author`, `--mfw 500`, `--seed` |
-| `bitig embed <path>` | Sentence-transformer gömmeleri → parquet (ek: `bitig[embeddings]`) | `--model`, `--pool {mean,cls,max}`, `-o embeddings.parquet` |
-| `bitig bayesian <path>` | Wallace–Mosteller yazar tespiti (ek: `bitig[bayesian]`) | `-m` (zorunlu), `--group-by author`, `--test-filter role=test`, `--mfw 500`, `--prior-alpha 1.0` |
+| `bitig classify <path>` | sklearn sınıflandırıcısı + stilometri uyumlu çapraz doğrulama; doğruluk ve makro F1'i, ardından sınıf başına kesinlik, duyarlılık, F1 ve destek değerlerini yazdırır | `-m` (zorunlu), `--estimator {logreg,svm_linear,svm_rbf,rf,hgbm}`, `--cv-kind {stratified,loao,leave_one_text_out}`, `--groups-by COL` (`loao` için), `--folds 5`, `--group-by author`, `--mfw 500`, `--seed` |
+| `bitig embed <path>` | Sentence-transformer gömmeleri → parquet (ek: `bitig[embeddings]`) | `--model`, `--pool` (etkisizdir: modelin kendi havuzlama katmanı belirler), `-o embeddings.parquet` |
+| `bitig bayesian <path>` | Wallace–Mosteller yazar tespiti | `-m` (zorunlu), `--group-by author`, `--test-filter role=test`, `--mfw 500`, `--prior-alpha 1.0` |
 
-`umap` ve `hdbscan`, `bitig[cluster]` ekini gerektirir.
+`umap` ve `hdbscan`, `bitig[cluster]` ekini gerektirir. `hdbscan` için `--n-clusters`,
+`min_cluster_size` olarak kullanılır (en az 2, varsayılan 2); `study.yaml` ve `HDBSCANCluster`
+varsayılanı 5'tir.
+
+`--test-filter` verilmedikçe `delta` ve `bayesian` tüm belgeler üzerinde eğitilir; bu durumda
+eşleşmeler örneklem içidir ve çıktı bunu belirtir. Filtre `anahtar=değer` biçiminde olmalı, en az
+bir belgeyle eşleşmeli ve eğitim için en az bir belge bırakmalıdır. Eğitim belgelerinin
+`--group-by` sütununda bir değeri olmalıdır; dışarıda tutulanlarda bu hücre boş olabilir.
 
 ## Düzenleme
 
@@ -111,7 +127,7 @@ bitig run study.yaml --name demo [--output results/] [--overwrite]
 
 Her yöntemin `Result` nesnesini kendi alt dizinine ve bir `resolved_config.json` dosyasına yazar.
 Önceki bir çalıştırmayı içeren dizin reddedilir; `--overwrite` o çalıştırmanın çıktılarını (ve
-yalnızca onları) değiştirir. Herhangi bir yöntem başarısız olursa çıkış kodu 1'dir — başarısız
+yalnızca onları), yeni derlem ve öznitelikler hazır olduğunda değiştirir. Herhangi bir yöntem başarısız olursa çıkış kodu 1'dir — başarısız
 her yöntemin klasöründe hata izini içeren bir `error.txt` bulunur.
 
 - `--output, -o` — temel dizin (varsayılan: `study.yaml` içindeki `output.dir`)
@@ -124,6 +140,12 @@ Bir çalıştırma dizininden Jinja2 HTML veya Markdown raporu oluşturur.
 ```bash
 bitig report results/demo --output results/demo/report.html [--format html|md] [--title "Çalışmam"]
 ```
+
+Rapor, her yöntemin kaydedilmiş değerlerini ve başarısız olan yöntemleri listeler. HTML raporları
+şekilleri gömer; Markdown raporları şekillere çıktı dosyasına göreli bağlantı verir. Dizinde ya da
+alt dizinlerinde `result.json` yoksa komut 1 koduyla çıkar ve hiçbir şey yazmaz.
+
+- `--output, -o` — çıktı dosyası (varsayılan `report.html`, `--format md` ile `report.md`)
 
 ### `bitig plot <result-dir>`
 
@@ -147,7 +169,6 @@ bitig gui [--no-native] [--host 127.0.0.1] [--port 8080] [--width 1200] [--heigh
 ```
 
 - `--no-native` — yerel pencere yerine varsayılan tarayıcıda açar
-- `--dev` — arayüz geliştirme için anında yeniden yükleme
 
 ## Önbellek
 
@@ -160,6 +181,8 @@ bitig gui [--no-native] [--host 127.0.0.1] [--port 8080] [--width 1200] [--heigh
 - `bitig cache list` — önbellek anahtarlarını listeler
 - `bitig cache clear` — tüm kayıtları siler
 
+Önbellek yoksa her biri `no cache at <path>` yazdırır, hiçbir şey oluşturmaz ve 0 koduyla çıkar.
+
 ## Forensic Lab vakaları
 
 ### `bitig case <cmd>`
@@ -171,7 +194,7 @@ Forensic Lab vakalarını yönetir: delil zinciri kayıtlı deliller, bir tarif 
 | Komut | İşlev |
 |---|---|
 | `bitig case new <id> --title T --examiner E [--recipe R]` | Bir vaka oluşturur; tarifler: `imposters_lr` (varsayılan), `delta_attribution`, `bayesian`, `zeta_contrast`, `exploration` ya da `custom` |
-| `bitig case add-evidence <id> <files…> --role questioned` / `--role known --author A` | Dosyaları vakaya kopyalar, karma değerlerini hesaplar ve kaydeder (yalnızca kayıtlı deliller çözümlenir ve mühürlenir) |
+| `bitig case add-evidence <id> <files…> --role questioned` / `--role known --author A` | Dosyaları vakaya kopyalar, karma değerlerini hesaplar ve kaydeder (yalnızca kayıtlı deliller çözümlenir ve mühürlenir). Eksik bir yol ya da bir dizin, hiçbir dosya kaydedilmeden 2 koduyla çıkar |
 | `bitig case list` | Tüm vakaların tablosu |
 | `bitig case open <id>` | Yol ve kısa bir özet |
 | `bitig case status <id> [--no-verify]` | Delil zinciri denetimiyle tam durum; delil uyuşmazlığında çıkış kodu 2 |

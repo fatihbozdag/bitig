@@ -29,11 +29,13 @@ result.save("results/demo/pca")   # writes result.json + table_*.parquet
   figure per method where one applies (for example `scatter.png` for reducers,
   `dendrogram.png` for hierarchical clustering, `zeta.png` for Zeta)
 
-Round-trip with `Result.from_json("results/demo/pca/result.json")`.
+Round-trip with `Result.from_json("results/demo/pca/result.json")`. Tables are not reloaded;
+read `table_*.parquet` with pandas.
 
 ## Provenance
 
-Every Result's `.provenance` carries the full reproducibility envelope:
+The `.provenance` of every Result written by `bitig run` carries the full reproducibility
+envelope:
 
 ```python
 @dataclass
@@ -58,14 +60,19 @@ class Provenance:
     library_versions: dict[str, str]
 ```
 
+A Result you create through the Python API has `provenance=None` until you assign one.
 `Provenance.current(...)` builds a record from the runtime + your inputs.
 `Provenance.from_dict(...)` round-trips from a saved `result.json`.
+
+`feature_hash` is null for `zeta`, `consensus`, `rolling_delta` and `verify`, which do not use a
+study feature. `library_versions` covers numpy, scipy, scikit-learn, pandas, textstat, nltk and
+pyphen, plus umap-learn, numba, hdbscan, spacy-stanza and stanza when they are installed.
 
 ### Reproducibility contract
 
 Two runs of the same `study.yaml` against the same corpus with the same seed, in the same
-environment (Python, numpy, scikit-learn versions, which `library_versions` records), produce **identical result values**,
-up to floating-point rounding in the last digits, which multithreaded BLAS can vary.
+environment (Python and library versions, which `python_version` and `library_versions` record),
+produce **identical result values**, up to floating-point rounding in the last digits, which multithreaded BLAS can vary.
 `result.json` is not byte-identical: `provenance.timestamp` records when each run happened.
 The runner threads `cfg.seed` (unless a method sets its own) into:
 
@@ -84,7 +91,8 @@ floating-point rounding would be a bug — please report.
 results/demo/
 ├── resolved_config.json
 ├── burrows/
-│   └── result.json
+│   ├── result.json
+│   └── confusion_matrix.png
 ├── pca/
 │   ├── result.json
 │   ├── scatter.png         # default figure
@@ -98,9 +106,10 @@ results/demo/
 
 A method that fails leaves an `error.txt` with the traceback in its directory, and
 `bitig run` then exits with code 1. A directory that already holds a run is refused
-unless you pass `--overwrite`.
+unless you pass `--overwrite`; the previous outputs are then removed only once the new corpus
+and features are ready.
 
-`build_report(results/demo, output="report.html")` loads every `result.json` under the
+`build_report("results/demo", output="report.html")` loads every `result.json` under the
 directory and renders a single HTML report.
 
 ## Next

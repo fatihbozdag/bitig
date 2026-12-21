@@ -2,10 +2,13 @@
 
 Two extractors:
 
-- `SentenceEmbeddingExtractor` — sentence-transformers model; pool the whole-document embedding by
-  averaging per-sentence embeddings (default) or taking the CLS token.
+- `SentenceEmbeddingExtractor` — sentence-transformers model; each document is encoded as one
+  text and pooled by the model's own pooling layer. Its `pool` argument has no effect.
 - `ContextualEmbeddingExtractor` — a raw transformer (e.g. BERT); pool layer-k token embeddings
-  by mean or CLS.
+  by mean, CLS or max.
+
+Neither splits long documents: text beyond the model's maximum sequence length (`max_length`
+tokens for `ContextualEmbeddingExtractor`) is cut off.
 
 Both raise `ImportError` at construction if the optional `bitig[embeddings]` extra is not installed.
 
@@ -15,6 +18,7 @@ at fit time (so `SentenceEmbeddingExtractor()` on a Turkish corpus picks the Tur
 
 from __future__ import annotations
 
+import importlib.util
 from typing import Any, Literal
 
 import numpy as np
@@ -22,12 +26,11 @@ import numpy as np
 from bitig.corpus import Corpus
 from bitig.features.base import BaseFeatureExtractor
 
-try:
-    from sentence_transformers import SentenceTransformer
-
-    _sentence_transformers_available = True
-except ImportError:
-    _sentence_transformers_available = False
+# Probe for the extra without importing it: importing sentence-transformers pulls in
+# transformers and torch, and an incompatible pair (transformers >= 5.19 on the torch < 2.6
+# that bitig[turkish] pins) fails with NameError rather than ImportError. A module-level
+# import therefore made `import bitig` itself crash; the import now happens on first use.
+_sentence_transformers_available = importlib.util.find_spec("sentence_transformers") is not None
 
 Pool = Literal["mean", "cls", "max"]
 
@@ -38,7 +41,16 @@ _INSTALL_HINT = (
 
 
 class SentenceEmbeddingExtractor(BaseFeatureExtractor):
-    """Sentence-transformer embeddings pooled to one vector per document."""
+    """Sentence-transformer embeddings, one vector per document.
+
+    The whole document is passed to the encoder as a single text; there is no averaging over
+    sentences. The encoder truncates it at its `max_seq_length`, so for long documents only the
+    beginning is embedded.
+
+    `pool` has no effect: the model's own pooling layer decides, whatever the value. It is still
+    recorded in the config and provenance hash. For a choice of pooling use
+    `ContextualEmbeddingExtractor`.
+    """
 
     feature_type = "sentence_embedding"
 
@@ -68,6 +80,8 @@ class SentenceEmbeddingExtractor(BaseFeatureExtractor):
     def _load_encoder(self) -> Any:
         if self._encoder is None:
             assert self.model is not None, "call _resolve_model(corpus) before _load_encoder()"
+            from sentence_transformers import SentenceTransformer
+
             self._encoder = SentenceTransformer(self.model, device=self.device)
         return self._encoder
 
@@ -79,16 +93,16 @@ class SentenceEmbeddingExtractor(BaseFeatureExtractor):
         encoder = self._load_encoder()
         texts = [d.text for d in corpus.documents]
         embeddings = encoder.encode(texts, show_progress_bar=False, convert_to_numpy=True)
-        # For pool="mean", sentence-transformers already averages per-sentence; whole-document
-        # embedding is the single vector. "cls"/"max" are left as aliases of "mean" here — the
-        # model's own pooling layer decides. Users who need a different pooling strategy should
-        # use the ContextualEmbeddingExtractor.
+        # self.pool is not used: the model's own pooling layer decides (see the class docstring).
         feature_names = [f"emb_{i}" for i in range(embeddings.shape[1])]
         return embeddings.astype(float), feature_names
 
 
 class ContextualEmbeddingExtractor(BaseFeatureExtractor):
-    """Raw HF transformer embeddings — average of layer-k token vectors per document."""
+    """Raw HF transformer embeddings — layer-k token vectors pooled to one vector per document.
+
+    `pool` is "mean" (default), "cls" or "max". Tokens beyond `max_length` are cut off.
+    """
 
     feature_type = "contextual_embedding"
 

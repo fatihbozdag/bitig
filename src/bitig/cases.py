@@ -42,6 +42,8 @@ import re
 import shutil
 import tempfile
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -51,6 +53,7 @@ import yaml
 
 from bitig._version import __version__
 from bitig.config.schema import StudyConfig
+from bitig.plumbing.hashing import hash_text
 from bitig.recipes import (
     Mode,
     derive_mode,
@@ -78,7 +81,6 @@ _EVIDENCE_DIR = "evidence"
 _RUNS_DIR = "runs"
 _RUNS_LATEST = "latest"
 _REPORT_DIR = "report"
-_REPORT_DRAFT = "draft.html"
 _REPORT_SIGNED = "signed.json"
 _REPORT_SIGNED_HTML = "signed.html"  # immutable snapshot of the report at sign time
 
@@ -199,13 +201,16 @@ class CaseRecord:
     # _case_state_hash() at the moment latest_run was computed; signing
     # refuses when the case has changed since (audit 2026-09-26 N-P1.2).
     latest_run_state_hash: str | None = None
+    # Hash of the latest run's file manifest at registration; signing refuses
+    # when the files differ since. None for runs registered by older versions.
+    latest_run_manifest_hash: str | None = None
     # Append-only record of evidence re-acknowledged after a hash change.
     custody_log: list[dict[str, Any]] = field(default_factory=list)
     # Parent case, its registered hashes and any custody mismatch at fork time.
     forked_from: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        out: dict[str, Any] = {
             "id": self.id,
             "title": self.title,
             "created_at": self.created_at,
@@ -226,6 +231,9 @@ class CaseRecord:
             "custody_log": [dict(e) for e in self.custody_log],
             "forked_from": self.forked_from,
         }
+        if self.latest_run_manifest_hash is not None:
+            out["latest_run_manifest_hash"] = self.latest_run_manifest_hash
+        return out
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> CaseRecord:
@@ -247,6 +255,7 @@ class CaseRecord:
             signed_by=data.get("signed_by"),
             signature_plugin_id=data.get("signature_plugin_id"),
             latest_run_state_hash=data.get("latest_run_state_hash"),
+            latest_run_manifest_hash=data.get("latest_run_manifest_hash"),
             custody_log=[dict(e) for e in data.get("custody_log", [])],
             forked_from=data.get("forked_from"),
         )
@@ -271,12 +280,9 @@ def _evidence_doc_id(entry: EvidenceEntry) -> str:
     return Path(entry.path).stem
 
 
-def hash_text(text: str) -> str:
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
-
-
-def _short_hash(h: str | None, n: int = 12) -> str:
-    return f"{h[:n]}…" if h else "—"
+def _short_hash(h: Any, n: int = 12) -> str:
+    # str(): a tampered signed.json may hold any JSON type here.
+    return f"{str(h)[:n]}…" if h else "—"
 
 
 # ---------------------------------------------------------------------------
@@ -340,7 +346,16 @@ _UMASK = _current_umask()
 
 
 def _atomic_write_text(path: Path, text: str, *, encoding: str = "utf-8") -> None:
-    """Write ``text`` to ``path`` atomically (write temp + os.replace) so an
+    """Write ``text`` to ``path`` atomically, with its newlines unchanged.
+
+    Text mode would write CRLF on Windows, and save() records the hash of the
+    LF text, so every case.json would look stale there.
+    """
+    _atomic_write_bytes(path, text.encode(encoding))
+
+
+def _atomic_write_bytes(path: Path, data: bytes) -> None:
+    """Write ``data`` to ``path`` atomically (write temp + os.replace) so an
     interrupted write can't truncate an integrity-root file (audit P2)."""
     path = Path(path)
     # Unique per call (mkstemp): a pid-only name collided between threads.
@@ -349,8 +364,8 @@ def _atomic_write_text(path: Path, text: str, *, encoding: str = "utf-8") -> Non
     try:
         # mkstemp creates 0600; give the file the mode a plain open() would.
         os.chmod(tmp, 0o666 & ~_UMASK)
-        with os.fdopen(fd, "w", encoding=encoding) as fh:
-            fh.write(text)
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
         os.replace(tmp, path)
     finally:
         tmp.unlink(missing_ok=True)
@@ -505,16 +520,6 @@ class Case:
         else:
             mode = recipe_mode(recipe)
 
-        for sub in (
-            _EVIDENCE_DIR,
-            f"{_EVIDENCE_DIR}/questioned",
-            f"{_EVIDENCE_DIR}/known",
-            f"{_EVIDENCE_DIR}/control",
-            _RUNS_DIR,
-            _REPORT_DIR,
-        ):
-            (case_dir / sub).mkdir(parents=True, exist_ok=True)
-
         record = CaseRecord(
             id=id,
             title=title,
@@ -525,8 +530,27 @@ class Case:
             overrides=dict(overrides),
         )
         case = cls(case_dir, record)
-        case.regenerate_study_yaml()
-        case.save()
+        root.mkdir(parents=True, exist_ok=True)
+        try:
+            case_dir.mkdir()
+        except FileExistsError as exc:
+            raise CaseError(f"Case directory already exists: {case_dir}") from exc
+        try:
+            for sub in (
+                _EVIDENCE_DIR,
+                f"{_EVIDENCE_DIR}/questioned",
+                f"{_EVIDENCE_DIR}/known",
+                f"{_EVIDENCE_DIR}/control",
+                _RUNS_DIR,
+                _REPORT_DIR,
+            ):
+                (case_dir / sub).mkdir()
+            case.regenerate_study_yaml()
+            case.save()
+        except BaseException:
+            # A half-made case directory would block a retry under the same id.
+            shutil.rmtree(case_dir, ignore_errors=True)
+            raise
         return case
 
     @classmethod
@@ -536,20 +560,25 @@ class Case:
         if not case_json.is_file():
             raise CaseError(f"Not a Case directory (missing {_CASE_JSON}): {case_dir}")
         raw = case_json.read_bytes()
-        data = json.loads(raw.decode("utf-8"))
-        record = CaseRecord.from_dict(data)
-        # case.json is untrusted (cases are shareable). Reject any evidence path
-        # that is absolute or escapes the case dir BEFORE anything hashes or
-        # copies it — otherwise a crafted entry is an arbitrary-file read (via
-        # verify_custody) and a copy-out primitive (via fork_case). Audit P1.4.
-        for entry in record.evidence.all_files():
-            if os.path.isabs(entry.path):
-                raise CaseError(f"Evidence path is absolute (rejected): {entry.path!r}")
-            _ensure_within(case_dir / entry.path, case_dir)
-        # Run ids are joined onto runs/ by the report and seal code; a crafted
-        # '../../x' would read result.json / figures from anywhere (audit P2).
-        for run_id in [*record.runs, *([record.latest_run] if record.latest_run else [])]:
-            _validate_case_id(run_id)
+        try:
+            data = json.loads(raw.decode("utf-8"))
+            record = CaseRecord.from_dict(data)
+            # case.json is untrusted (cases are shareable). Reject any evidence path
+            # that is absolute or escapes the case dir BEFORE anything hashes or
+            # copies it — otherwise a crafted entry is an arbitrary-file read (via
+            # verify_custody) and a copy-out primitive (via fork_case). Audit P1.4.
+            for entry in record.evidence.all_files():
+                if os.path.isabs(entry.path):
+                    raise CaseError(f"Evidence path is absolute (rejected): {entry.path!r}")
+                _ensure_within(case_dir / entry.path, case_dir)
+            # Run ids are joined onto runs/ by the report and seal code; a crafted
+            # '../../x' would read result.json / figures from anywhere (audit P2).
+            for run_id in [*record.runs, *([record.latest_run] if record.latest_run else [])]:
+                _validate_case_id(run_id)
+        except (ValueError, KeyError, TypeError, AttributeError) as exc:
+            raise CaseError(
+                f"Malformed {_CASE_JSON} in {case_dir}: {type(exc).__name__}: {exc}"
+            ) from exc
         case = cls(case_dir, record)
         case._disk_sha = hashlib.sha256(raw).hexdigest()
         return case
@@ -597,6 +626,22 @@ class Case:
         payload = json.dumps(self.record.to_dict(), indent=2)
         _atomic_write_text(self.case_json_path, payload)
         self._disk_sha = hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+    def _is_on_disk(self) -> bool:
+        """Whether ``case.json`` holds exactly this record.
+
+        Lets a rollback tell an interrupt that struck after ``case.json`` was
+        replaced (the change is saved: keep it) from a failed save.
+        """
+        payload = json.dumps(self.record.to_dict(), indent=2).encode("utf-8")
+        try:
+            on_disk = self.case_json_path.read_bytes()
+        except OSError:
+            return False
+        if on_disk != payload:
+            return False
+        self._disk_sha = hashlib.sha256(payload).hexdigest()
+        return True
 
     def _check_not_stale(self) -> None:
         """Refuse to save over a case.json another handle or process has changed.
@@ -655,24 +700,33 @@ class Case:
         # The file stem is the document id in the run corpus, so it must be
         # unique across roles (questioned/alice.txt vs known/alice.txt).
         doc_id = Path(name).stem
-        if any(_evidence_doc_id(e) == doc_id for e in self._registered_entries()):
+        clash = next((e for e in self._registered_entries() if _evidence_doc_id(e) == doc_id), None)
+        if clash is not None:
             raise CaseError(
-                f"Evidence document id {doc_id!r} is already registered under another role. "
+                f"Evidence document id {doc_id!r} is already registered as {clash.path}. "
                 "Pass dest_name= to disambiguate."
             )
-        shutil.copy2(src, dest)
-
-        entry = EvidenceEntry(
-            path=str(dest.relative_to(self.root)),
-            sha256=hash_file(dest),
-            tokens=_count_tokens(dest),
-            role=role,
-            author=author,
-            year=year,
-        )
-        bucket = getattr(self.record.evidence, role)
-        bucket.append(entry)
-        self.save()
+        bucket: list[EvidenceEntry] = getattr(self.record.evidence, role)
+        n_before = len(bucket)
+        try:
+            shutil.copy2(src, dest)
+            entry = EvidenceEntry(
+                path=dest.relative_to(self.root).as_posix(),
+                sha256=hash_file(dest),
+                tokens=_count_tokens(dest),
+                role=role,
+                author=author,
+                year=year,
+            )
+            bucket.append(entry)
+            self.save()
+        except BaseException:
+            if len(bucket) > n_before and self._is_on_disk():
+                raise  # interrupted after the entry was saved
+            # Leave neither an unregistered copy nor an unsaved entry behind.
+            del bucket[n_before:]
+            dest.unlink(missing_ok=True)
+            raise
         return entry
 
     def set_control_corpus(self, corpus_id: str, n_docs: int) -> ControlCorpusRef:
@@ -687,11 +741,13 @@ class Case:
         """Files under ``evidence/`` that are not registered (never analysed or sealed)."""
         if not self.evidence_dir.is_dir():
             return []
-        registered = {e.path for e in self._registered_entries()}
+        # Compare as paths: cases made on Windows by bitig <= 0.3.1 store backslashes.
+        # The stored text stays as it is, since it is part of the case state.
+        registered = {(self.root / e.path).resolve() for e in self._registered_entries()}
         return sorted(
             p.relative_to(self.root).as_posix()
             for p in self.evidence_dir.rglob("*")
-            if p.is_file() and p.relative_to(self.root).as_posix() not in registered
+            if p.is_file() and p.resolve() not in registered
         )
 
     def reacknowledge_evidence(
@@ -800,13 +856,14 @@ class Case:
                 metadata["author"] = entry.author
             if entry.year is not None:
                 metadata["year"] = entry.year
-            documents.append(
-                Document(
-                    id=_evidence_doc_id(entry),
-                    text=data.decode("utf-8"),
-                    metadata=metadata,
-                )
-            )
+            try:
+                text = data.decode("utf-8")
+            except UnicodeDecodeError as exc:
+                raise CaseError(
+                    f"{entry.path} is not valid UTF-8 ({exc}); convert it to UTF-8 and "
+                    "re-acknowledge it."
+                ) from exc
+            documents.append(Document(id=_evidence_doc_id(entry), text=text, metadata=metadata))
         return Corpus(documents=documents, language=language.lower())
 
     def study_yaml_intact(self) -> bool:
@@ -859,32 +916,62 @@ class Case:
         self.record.study_hash = hash_file(self.study_yaml_path)
         return self.study_yaml_path
 
+    @contextmanager
+    def _settings_rollback(self) -> Iterator[None]:
+        """Restore the study settings and ``study.yaml`` if the block fails.
+
+        Without it a rejected value stays in the record and the next save on
+        this handle (e.g. from ``add_evidence``) would persist it.
+        """
+        r = self.record
+        before = (r.recipe, r.overrides, r.mode, r.study_hash)
+        study = self.study_yaml_path.read_bytes() if self.study_yaml_path.is_file() else None
+        try:
+            yield
+        except BaseException:
+            changed = (r.recipe, r.overrides, r.mode, r.study_hash) != before
+            if changed and self._is_on_disk():
+                raise  # interrupted after the new settings were saved
+            r.recipe, r.overrides, r.mode, r.study_hash = before
+            if study is None:
+                self.study_yaml_path.unlink(missing_ok=True)
+            elif self.study_yaml_path.read_bytes() != study:
+                _atomic_write_bytes(self.study_yaml_path, study)
+            raise
+
     def set_param(self, target: str, value: Any) -> None:
         """Apply a ParamField override (spec §5.2 drawer save).
 
         ``target`` follows :func:`bitig.recipes.apply_param_target` syntax
-        (e.g. ``"features[mfw].top_n"``). The override lives in
+        (e.g. ``"features[mfw].n"``). The override lives in
         ``record.overrides`` so it survives recipe-mode re-derivation, and
         ``study.yaml`` is regenerated against the new resolved study.
 
-        Raises :class:`CaseError` if the Case is signed.
+        Raises :class:`CaseError` if the Case is signed, or if ``target``
+        uses a parameter name from bitig <= 0.3.1 (it would be ignored). A
+        rejected value leaves the Case unchanged.
         """
-        from bitig.recipes import apply_param_target
+        from bitig.recipes import apply_param_target, legacy_target_replacement
 
         self._require_unsigned("set param")
         # Patch the study without the auto-filled ``target_ids``: storing them
         # would freeze today's questioned set into the overrides, and a
         # questioned document added later would silently go untargeted.
-        resolved = apply_param_target(self.resolved_study_dict(fill_targets=False), target, value)
+        study = self.resolved_study_dict(fill_targets=False)
+        current = legacy_target_replacement(study, target)
+        if current is not None:
+            raise CaseError(f"{target!r} is an outdated parameter name; use {current!r}.")
+        resolved = apply_param_target(study, target, value)
 
         # Persist the override as a flat top-level patch over the recipe
         # defaults. We strip ``corpus`` / ``name`` because those are filled
         # in by :meth:`resolved_study_dict` from the Case itself.
         resolved.pop("corpus", None)
         resolved.pop("name", None)
-        self.record.overrides = resolved
-        self.regenerate_study_yaml()
-        self.save()
+        with self._settings_rollback():
+            self.record.overrides = resolved
+            self.regenerate_study_yaml()
+            self.save()
 
     def change_recipe(
         self,
@@ -894,17 +981,19 @@ class Case:
         """Switch recipes (spec §3 confirmation dialog lives in the GUI).
 
         Resets ``overrides``, re-derives ``mode``, regenerates study.yaml.
-        Raises if the Case is signed.
+        Raises if the Case is signed. A rejected recipe or study leaves the
+        Case unchanged.
         """
         self._require_unsigned("change recipe")
-        self.record.recipe = new_recipe
-        self.record.overrides = dict(overrides or {})
-        if is_custom(new_recipe):
-            self.record.mode = recipe_mode(new_recipe, study=self.resolved_study_dict())
-        else:
-            self.record.mode = recipe_mode(new_recipe)
-        self.regenerate_study_yaml()
-        self.save()
+        with self._settings_rollback():
+            self.record.recipe = new_recipe
+            self.record.overrides = dict(overrides or {})
+            if is_custom(new_recipe):
+                self.record.mode = recipe_mode(new_recipe, study=self.resolved_study_dict())
+            else:
+                self.record.mode = recipe_mode(new_recipe)
+            self.regenerate_study_yaml()
+            self.save()
 
     # -- runs ---------------------------------------------------------------
 
@@ -916,7 +1005,8 @@ class Case:
         ``case_state_hash`` is the case state the run was computed on (taken
         before the run started). Signing refuses a run whose state differs
         from the current one (audit 2026-09-26 N-P1.2); a run registered
-        without it can never be signed.
+        without it can never be signed. The hash of the run's files is recorded
+        too, so output edited or deleted before signing is noticed.
         """
         self._require_unsigned("register a run")
         run_id = _validate_case_id(run_id)
@@ -927,6 +1017,9 @@ class Case:
             self.record.runs.append(run_id)
         self.record.latest_run = run_id
         self.record.latest_run_state_hash = case_state_hash
+        self.record.latest_run_manifest_hash = self._run_manifest_hash()
+        # Saved first: a refused save must not move `latest` to an unrecorded run.
+        self.save()
 
         # Update `runs/latest` symlink. Filesystems that don't support
         # symlinks (e.g. Windows without dev mode) silently skip — the
@@ -939,8 +1032,18 @@ class Case:
         except (OSError, NotImplementedError):
             pass
 
-        self.save()
         return run_dir
+
+    def latest_run_is_current(self) -> bool:
+        """True iff the latest run was computed on the current state of the case.
+
+        False when there is no run, or when evidence, settings or the custody
+        log changed after it.
+        """
+        return (
+            self.record.latest_run is not None
+            and self.record.latest_run_state_hash == self._case_state_hash()
+        )
 
     # -- sign & lock --------------------------------------------------------
 
@@ -956,6 +1059,9 @@ class Case:
         """
         if self.record.signed:
             return ["Case is already signed."]
+        # Lazy import: bitig.report imports bitig.cases.
+        from bitig.report.scalars import has_readable_results
+
         blockers: list[str] = []
         if not self._registered_entries():
             blockers.append("No evidence is registered.")
@@ -964,16 +1070,36 @@ class Case:
             blockers.append(
                 "Chain-of-custody mismatch on: " + ", ".join(m.path for m in mismatches)
             )
+        stray = self.unregistered_evidence_files()
+        if stray:
+            # verify_seal() fails on these, so the seal would be broken at once.
+            blockers.append(
+                "Unregistered files under evidence/: "
+                + ", ".join(stray)
+                + "; register or remove them."
+            )
         if not self.study_yaml_intact():
             blockers.append("study.yaml is missing or was modified outside bitig.")
         latest = self.record.latest_run
         if latest is None or not (self.runs_dir / latest).is_dir():
             blockers.append("No successful run to sign; run the analysis first.")
-        elif self.record.latest_run_state_hash != self._case_state_hash():
-            blockers.append(
-                "The case changed after the latest run (evidence, settings or custody log); "
-                "re-run the analysis before signing."
-            )
+        else:
+            if not self.latest_run_is_current():
+                blockers.append(
+                    "The case changed after the latest run (evidence, settings or custody log); "
+                    "re-run the analysis before signing."
+                )
+            recorded = self.record.latest_run_manifest_hash
+            if recorded is not None and recorded != self._run_manifest_hash():
+                blockers.append(
+                    f"The files under runs/{latest} changed after the run was recorded; "
+                    "re-run the analysis before signing."
+                )
+            if not has_readable_results(self):
+                blockers.append(
+                    "The latest run has a missing or unreadable result.json; "
+                    "re-run the analysis before signing."
+                )
         return blockers
 
     def mark_signed(
@@ -1041,7 +1167,7 @@ class Case:
             # case_state_hash is sign-invariant (see _case_state_hash).
             # report_html_hash binds the frozen report as a SEPARATE field —
             # folding it into case_state_hash would be circular, since the
-            # report footer displays case_state_hash itself. run_manifest binds
+            # report displays case_state_hash itself (under its title). run_manifest binds
             # result.json and the figures the report embeds by path.
             payload: dict[str, Any] = {
                 "signed_at": signed_at,
@@ -1065,6 +1191,8 @@ class Case:
             moved.append(signed_json)
             self.save()  # persist signed=True last
         except BaseException:
+            if signed_json in moved and self._is_on_disk():
+                raise  # interrupted after the seal was complete
             (
                 self.record.signed,
                 self.record.signed_at,
@@ -1089,11 +1217,17 @@ class Case:
             if p.is_file()
         }
 
+    def _run_manifest_hash(self) -> str:
+        return hash_text(json.dumps(self._run_manifest(), sort_keys=True))
+
     # -- internals ----------------------------------------------------------
 
     def _require_unsigned(self, action: str) -> None:
         if self.record.signed:
             raise CaseError(f"Case is signed; cannot {action}. Fork it for further work.")
+        # Checked before any file is written: another handle may have signed
+        # the case, and even a refused save would then leave its seal broken.
+        self._check_not_stale()
 
     def _canonical_state(self) -> dict[str, Any]:
         """Sign-invariant projection of the case — the chain-of-custody anchor.
@@ -1107,8 +1241,8 @@ class Case:
 
         It also excludes the report hash: the report is bound separately via
         ``signed.json``'s ``report_html_hash`` field, because the rendered
-        report footer *displays* ``case_state_hash`` and folding the report
-        hash in here would be circular.
+        report *displays* ``case_state_hash`` (under its title) and folding the
+        report hash in here would be circular.
 
         It covers everything that defines *what was analysed*: identity,
         examiner, recipe + overrides, the resolved ``study.yaml``, and every
@@ -1166,19 +1300,9 @@ class Case:
         return hash_text(canonical)
 
     def _report_html_hash(self) -> str | None:
-        """Hash of the report of record.
-
-        For a signed case this is the immutable ``signed.html`` snapshot; for
-        an unsigned case it is the working ``draft.html``. Returns ``None``
-        when no report has been rendered yet.
-        """
+        """Hash of the frozen ``signed.html``, or ``None`` when it is missing."""
         signed_html = self.report_dir / _REPORT_SIGNED_HTML
-        if self.record.signed:
-            return hash_file(signed_html) if signed_html.is_file() else None
-        draft = self.report_dir / _REPORT_DRAFT
-        if draft.is_file():
-            return hash_file(draft)
-        return None
+        return hash_file(signed_html) if signed_html.is_file() else None
 
     def verify_seal(self, *, signature_key: bytes | str | None = None) -> SealVerification:
         """Independently verify a signed case's chain-of-custody seal (audit P1.1).
@@ -1206,10 +1330,15 @@ class Case:
             )
         try:
             payload = json.loads(signed_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
+        except (OSError, ValueError) as exc:
             return SealVerification(
                 signed=True,
                 checks=[SealCheck("signed_json", False, f"cannot read {_REPORT_SIGNED}: {exc}")],
+            )
+        if not isinstance(payload, dict):
+            return SealVerification(
+                signed=True,
+                checks=[SealCheck("signed_json", False, f"{_REPORT_SIGNED} is not a JSON object")],
             )
 
         checks: list[SealCheck] = []
@@ -1293,10 +1422,15 @@ class Case:
         """Compare the sealed run-output manifest with the files on disk (N-P1.5)."""
         sealed = payload.get("run_manifest")
         sig = payload.get("signature")
-        if isinstance(sig, dict) and int(sig.get("scheme", 1)) < 2:
-            # A scheme-1 HMAC does not cover run_manifest, so a manifest in
-            # such a seal could have been added after signing.
-            sealed = None
+        if isinstance(sig, dict):
+            try:
+                scheme = int(sig.get("scheme", 1))
+            except (TypeError, ValueError, OverflowError):
+                return SealCheck("run_outputs", False, "malformed signature scheme")
+            if scheme < 2:
+                # A scheme-1 HMAC does not cover run_manifest, so a manifest in
+                # such a seal could have been added after signing.
+                sealed = None
         if not isinstance(sealed, dict):
             return SealCheck(
                 "run_outputs",
@@ -1431,8 +1565,9 @@ def fork_case(
     fork is refused: copying would re-hash altered files into a clean chain
     of custody (audit 2026-09-26 N-P1.4). Passing ``acknowledge_mismatch``
     (the reason) allows it. Every fork records ``forked_from`` — the parent
-    id, its registered hashes and any mismatch with the acknowledgement —
-    which is part of the sealed case state and printed in the report.
+    id, its registered hashes and any mismatch with the acknowledgement,
+    plus the parent's own ``custody_log`` and ``forked_from`` when it has them
+    — which is part of the sealed case state and printed in the report.
 
     Raises :class:`CaseError` if the destination already exists.
     """
@@ -1461,6 +1596,11 @@ def fork_case(
     }
     if mismatches:
         forked_from["acknowledged_reason"] = reason
+    # Carry the parent's custody history on, so it survives a fork of a fork.
+    if source.record.custody_log:
+        forked_from["custody_log"] = [dict(e) for e in source.record.custody_log]
+    if source.record.forked_from is not None:
+        forked_from["forked_from"] = source.record.forked_from
 
     forked = Case.create(
         cases_root,
@@ -1471,29 +1611,34 @@ def fork_case(
         overrides=dict(source.record.overrides),
     )
 
-    omitted: list[str] = []
-    for entry in source.record.evidence.all_files():
-        src_file = source.root / entry.path
-        if not src_file.is_file():
-            # Only reachable with an acknowledged mismatch: a missing file
-            # cannot be carried over, so the fork records it as omitted.
-            omitted.append(entry.path)
-            continue
-        forked.add_evidence(
-            src_file,
-            role=entry.role,
-            author=entry.author,
-            year=entry.year,
-            dest_name=Path(entry.path).name,
-        )
-    if omitted:
-        forked_from["omitted_missing"] = omitted
-    if source.record.evidence.control is not None:
-        c = source.record.evidence.control
-        forked.set_control_corpus(c.corpus_id, n_docs=c.n_docs)
-
-    forked.record.forked_from = forked_from
-    forked.save()
+    try:
+        # Set before the first save, so no interrupted fork looks like an original.
+        forked.record.forked_from = forked_from
+        omitted: list[str] = []
+        for entry in source.record.evidence.all_files():
+            src_file = source.root / entry.path
+            if not src_file.is_file():
+                # Only reachable with an acknowledged mismatch: a missing file
+                # cannot be carried over, so the fork records it as omitted.
+                omitted.append(entry.path)
+                continue
+            forked.add_evidence(
+                src_file,
+                role=entry.role,
+                author=entry.author,
+                year=entry.year,
+                dest_name=Path(entry.path).name,
+            )
+        if omitted:
+            forked_from["omitted_missing"] = omitted
+        if source.record.evidence.control is not None:
+            c = source.record.evidence.control
+            forked.set_control_corpus(c.corpus_id, n_docs=c.n_docs)
+        forked.save()
+    except BaseException:
+        # A partial fork would block a retry and pass for a complete case.
+        shutil.rmtree(forked.root, ignore_errors=True)
+        raise
     return forked
 
 

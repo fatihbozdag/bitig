@@ -20,13 +20,21 @@ from bitig.result import Result
 
 __all__ = [
     "LR_LADDER",
+    "OUTDATED_RUN",
     "headline_scalars",
     "latest_result_path",
+    "latest_run_is_current",
     "load_latest_result",
     "lr_verbal_rung",
     "resolve_case",
     "short_hash",
 ]
+
+
+OUTDATED_RUN = (
+    "These results are from an earlier state of this case: evidence, settings or the custody "
+    "log changed after the run. Re-run the analysis."
+)
 
 
 def resolve_case(case_id: str, cases_dir: Path | None = None) -> Case | None:
@@ -36,8 +44,20 @@ def resolve_case(case_id: str, cases_dir: Path | None = None) -> Case | None:
     try:
         _validate_case_id(case_id)  # reject traversal ids from URL params (P1.3)
         return Case.load(root / case_id)
-    except (CaseError, FileNotFoundError):
+    except (CaseError, KeyError, TypeError, ValueError, OSError):  # as scan_cases
         return None
+
+
+def latest_run_is_current(case: Case) -> bool | None:
+    """Whether the latest run was computed on the case as it is now.
+
+    ``None`` when there is nothing to compare: no run yet, or a signed case
+    whose run was recorded before case states were stored.
+    """
+    r = case.record
+    if r.latest_run is None or (r.signed and r.latest_run_state_hash is None):
+        return None
+    return case.latest_run_is_current()
 
 
 def short_hash(h: str, n: int = 12) -> str:

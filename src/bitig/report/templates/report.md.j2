@@ -22,6 +22,26 @@
 {% for result in results %}
 ## {{ result.method_name }}
 
+{% if result['values'] or result.value_tables or result.values_omitted %}
+### Values
+
+{% if result['values'] %}
+| value | result |
+|-------|--------|
+{% for name, value in result['values'] %}| {{ name }} | {{ value }} |
+{% endfor %}
+{% endif %}
+{% for name, rows in result.value_tables %}
+| {{ name }} | |
+|-------|--------|
+{% for key, value in rows %}| {{ key }} | {{ value }} |
+{% endfor %}
+{% endfor %}
+{% if result.values_omitted %}
+Not shown here, see result.json: {{ result.values_omitted | join(", ") }}.
+{% endif %}
+{% endif %}
+
 {% if result.figures %}
 {% for figure in result.figures %}
 ![{{ result.method_name }}]({{ figure }})
@@ -36,17 +56,16 @@
 ```
 {% endif %}
 
-{% if result.tables %}
-{% for table in result.tables %}
-{{ table }}
+{% endfor %}
+
+{% if failed %}
+## Failed methods
+
+These methods ended with an error:
+
+{% for method_id, error in failed %}- **{{ method_id }}**: {{ error }}
 {% endfor %}
 {% endif %}
-
-{% if result.summary %}
-{{ result.summary }}
-{% endif %}
-
-{% endfor %}
 
 ---
 

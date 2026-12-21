@@ -2,19 +2,20 @@
 
 PAN-CLEF tarzı bir yapı üzerinde uçtan uca adli yazar doğrulama işlem hattı. Sonunda şunlara
 sahip olacaksınız: **kalibre edilmiş bir General Impostors puanlayıcı**, tam **PAN metrik seti**,
-bir **Tippett grafiği** ve LR çerçeveli ve zincir-of-custody meta verisi içeren bir
+bir **Tippett grafiği** ve LR çerçeveli ve delil zinciri meta verisi içeren bir
 **adli HTML raporu**.
 
 !!! info "PAN-CLEF hakkında"
-    [PAN @ CLEF](https://pan.webis.de) paylaşımlı görevi, 2013'ten bu yana her yıl yazar
-    doğrulama değerlendirmeleri düzenlemektedir. Her yılın derleminde her biri
-    `(known_docs, questioned_doc)` çifti olan ve ikili gerçek etiketle etiketlenmiş
-    `same-author` / `different-author` *denemelerden* oluşan bir koleksiyon bulunur.
-    Standart metrik menüsü AUC + c@1 + F0.5u + Brier + cllr'dir.
+    [PAN @ CLEF](https://pan.webis.de) paylaşımlı görevi, 2013–2015 ve 2020–2023 yıllarında
+    yazar doğrulama görevleri düzenledi. Bir derlem *denemelerden* oluşur; her deneme bilinen
+    ve sorgulanan metni karşılaştırır ve `same-author` ya da `different-author` olarak
+    etiketlenir. PAN 2022, AUC, F1, c@1, F0.5u ve Brier ile değerlendirme yaptı. bitig'in
+    `PANReport` sınıfında AUC, c@1, F0.5u ve Brier vardır; ayrıca ECE ve C_llr eklenir.
 
     Bu öğretici, gerçek PAN derlemi indirmesi gerektirmeden uçtan uca çalışması için
-    **yapay** bir PAN tarzı veri kümesi kullanır. Gerçek veriler için yapay yükleyiciyi
-    `load_pan_trials("path/to/pan22/pairs.jsonl")` ile değiştirin.
+    **yapay** bir PAN tarzı veri kümesi kullanır. Gerçek veriler için 1. ve 2. adımların
+    yerine [Gerçek PAN verilerine geçiş](#gercek-pan-verilerine-gecis) bölümündeki
+    `load_pan_trials` işlevini kullanın.
 
 ## Görev
 
@@ -176,7 +177,7 @@ print(f"mean score (target trials): {scores[labels == 1].mean():.3f}")
 print(f"mean score (non-target):    {scores[labels == 0].mean():.3f}")
 ```
 
-Bu yapay kurulumdaki çıktı (bitig 0.3.1, numpy 2.4.6, scikit-learn 1.9.1):
+Bu yapay kurulumdaki çıktı (numpy 2.5.3 ve scikit-learn 1.10.0 ile bitig 0.3.2):
 
 ```
 Corpus: 80 documents from 40 authors
@@ -357,30 +358,44 @@ denemenin LR'sini raporlayın; sistemi çok sayıda deneme üzerinden betimlemek
 ölçütlerini ve Tippett grafiğini kullanın.
 
 HTML'yi tarayıcıda açın: hipotez bloğu, delil zinciri bloğu, ENFSI sözel ölçeği yorumuyla
-raporlanan denemenin LR'si ve yeniden üretilebilirlik köken bilgisini içeren tek sayfalık adli
+raporlanan denemenin LR'si, kaydedilen değerler ve parametreler ile yeniden üretilebilirlik köken bilgisini içeren tek sayfalık adli
 bir rapor elde edersiniz.
 
 ## Gerçek PAN verilerine geçiş
 
-Gerçek PAN derlemleri için:
+PAN 2022 eğitim verisi iki dosyadan oluşur: her satırında `id`, `discourse_type` ve `pair`
+(iki metin) bulunan `pairs.jsonl` ile `id`, `same` ve `authors` bulunan `truth.jsonl`. Bu
+yükleyici, çiftin ilk metnini bilinen, ikincisini sorgulanan metin olarak alır:
 
 ```python
 import json
 
-def load_pan_trials(jsonl_path):
-    """PAN-style format: one JSON object per line with known-texts + unknown-text + truth."""
-    trials = []
-    with open(jsonl_path) as f:
-        for line in f:
-            obj = json.loads(line)
+def load_pan_trials(pairs_path, truth_path):
+    """Read PAN 2022 pairs.jsonl and truth.jsonl; return (corpus, trials)."""
+    with open(truth_path, encoding="utf-8") as f:
+        truth = {obj["id"]: obj for obj in map(json.loads, f)}
+    documents, trials = [], []
+    with open(pairs_path, encoding="utf-8") as f:
+        for obj in map(json.loads, f):
+            pair_id, label = obj["id"], truth[obj["id"]]
+            for side, text, author in zip("kq", obj["pair"], label["authors"]):
+                documents.append(
+                    Document(id=f"{pair_id}_{side}", text=text, metadata={"author": author})
+                )
             trials.append(Trial(
-                trial_id=obj["id"],
-                known_ids=obj["known_ids"],
-                questioned_id=obj["questioned_id"],
-                is_target=int(obj["same_author"]),
+                trial_id=pair_id,
+                known_ids=[f"{pair_id}_k"],
+                questioned_id=f"{pair_id}_q",
+                is_target=int(label["same"]),
             ))
-    return trials
+    return Corpus(documents=documents), trials
 ```
+
+`corpus, trials = load_pan_trials("pairs.jsonl", "truth.jsonl")` ile 3. ve 4. adımlar olduğu
+gibi çalışır. Sahte yazar havuzu bu durumda aynı dosyadaki, başka yazarlara ait tüm
+metinlerdir. Yazar etiketleriniz yoksa başka yazarların metinlerinden kendi havuzunuzu
+sağlayın. Aynı metin birden çok çiftte geçebilir; sorgulanan metinle aynı olan sahte yazar
+metinlerini çıkarın, çünkü `GeneralImpostors` bunlar için yalnızca uyarı verir.
 
 İndirme talimatları ve derlem lisans koşulları
 [pan.webis.de](https://pan.webis.de) adresindedir. PAN 2020 ve 2022 yazar doğrulama

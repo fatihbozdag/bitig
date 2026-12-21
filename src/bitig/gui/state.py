@@ -21,10 +21,8 @@ class GuiState:
     study_path: Path | None = None
     run_dir: Path | None = None
     plot_format: PlotFormat = "static"
-    # Forensic Lab (spec §2). The GUI carries the *currently-open* Case id
-    # plus the cases-root path so deep links into a step page survive page
-    # reloads. Both default to None on a fresh GUI session.
-    current_case_id: str | None = None
+    # Forensic Lab (spec §2): the folder that holds the cases. Which case is
+    # open comes from the page URL.
     cases_dir: Path = field(default_factory=lambda: DEFAULT_CASES_DIR)
 
 

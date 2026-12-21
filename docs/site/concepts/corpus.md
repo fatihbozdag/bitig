@@ -29,7 +29,11 @@ corpus = load_corpus("corpus/", metadata="corpus/metadata.tsv", strict=True)
 ```
 
 - `strict=True` (default) raises if any document is missing a metadata row.
-- `strict=False` allows partial coverage — useful when a new unlabeled document arrives.
+- `strict=False` allows partial coverage — useful when a new unlabeled document arrives. The
+  files without a row are named in a log warning.
+
+A row whose other cells are blank still counts as a row; a row with more cells than the header is
+an error. The file may start with a byte-order mark, as Excel and Notepad write it.
 
 ### Programmatically
 
@@ -75,7 +79,7 @@ record, so two studies with the same corpus share a hash regardless of filesyste
 run time, or document ordering in the input directory.
 
 `Provenance.corpus_hash_scheme` records which hashing scheme produced the value. Scheme 2
-(releases after bitig 0.3.1) replaced scheme 1, which hashed texts and ids as two independent lists and
+(bitig 0.3.2 and later) replaced scheme 1, which hashed texts and ids as two independent lists and
 did not bind them; hashes from different schemes are not comparable.
 
 !!! note "Order sensitivity"

@@ -45,18 +45,25 @@ neither is an LR, so pass them through [calibration](calibration.md) first. The 
 statement is computed from the numeric `lr` (or `10 ** log_lr`) with
 `bitig.forensic.verbal_scale.lr_verbal_statement`, never typed by hand.
 
+Each key of `lr_summaries` must equal the `method_name` saved in the result: for example
+`general_impostors` for `bitig.forensic.GeneralImpostors`, or `general_imposters_<delta>`
+(such as `general_imposters_cosine`) for a `verify` method of `bitig run`. A key that matches
+no result raises a `UserWarning` and is left out of the report.
+
 Template sections:
 
 1. **Hypotheses under test** — rendered iff `hypothesis_pair`, `questioned_description`,
    or `known_description` is populated on the `Provenance`.
 2. **Chain of custody** — rendered iff `acquisition_notes`, `custody_notes`, or
    `source_hashes` is populated.
-3. **Per-method LR block** — rendered iff `lr_summaries` dict is passed. Shows
-   log₁₀(LR), LR, the two-sided verbal statement (strength and the proposition it
+3. **Per-method LR block** — rendered iff `lr_summaries` has an entry for the method. Shows
+   log₁₀(LR) and LR (whichever you supplied), the two-sided verbal statement (strength and the proposition it
    supports) and the strength bands of the scale.
-4. **Figures + params** per method (from the saved `Result` directory).
-5. **Evidentiary disclaimer** — always rendered.
-6. **Reproducibility provenance** — always rendered (full JSON of the `Provenance` record).
+4. **Values, figures and params** per method (from the saved `Result` directory). Figures are
+   embedded in the HTML. Long values are only named, with a pointer to `result.json`.
+5. **Failed methods** — rendered iff a method directory holds an `error.txt`.
+6. **Evidentiary disclaimer** — always rendered.
+7. **Reproducibility provenance** — always rendered (full JSON of the `Provenance` record).
 
 ## Populating chain-of-custody
 
@@ -103,10 +110,10 @@ reporting guideline:
 > populations outside the calibration conditions is not warranted. Reporting follows the
 > framing recommended by the European Network of Forensic Science Institutes (ENFSI 2015).
 
-You may override the disclaimer by providing a custom template; see the bundled
-`src/bitig/report/templates/forensic_lr.html.j2` for the reference implementation.
+The disclaimer is always rendered; `build_forensic_report` has no option to replace it. The
+text lives in `src/bitig/report/templates/forensic_lr.html.j2`.
 
-### Verbal scale
+## Verbal scale
 
 *Use when:* you need to translate a log-LR into the plain-language descriptor
 expected in a forensic report (ENFSI 2015 / Nordgaard et al. 2012).

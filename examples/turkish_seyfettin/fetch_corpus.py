@@ -54,7 +54,7 @@ def _list_titles(category: str, limit: int) -> list[str]:
 
 
 _TEMPLATE_RE = re.compile(r"\{\{[^{}]*\}\}", re.DOTALL)
-_REF_RE = re.compile(r"<ref[^>]*>.*?</ref>|<ref[^/]*/>", re.DOTALL)
+_REF_RE = re.compile(r"<ref\b[^>]*/>|<ref\b[^>]*>.*?</ref>", re.DOTALL)
 _HTML_TAG_RE = re.compile(r"<[^>]+>")
 _NAMESPACED_LINK_RE = re.compile(
     r"\[\[(?:Kategori|Category|Resim|Image|Dosya|File):[^\]]+\]\]", re.IGNORECASE
@@ -110,7 +110,8 @@ def fetch(out_dir: Path, n: int, sleep_s: float) -> None:
         url = f"https://tr.wikisource.org/wiki/{urllib.parse.quote(title.replace(' ', '_'))}"
         if target.exists():
             print(f"  [{i:>2}/{len(titles)}] {title:<40} (cached)")
-            manifest.append({"title": title, "slug": slug, "url": url})
+            n_tok = len(target.read_text(encoding="utf-8").split())
+            manifest.append({"title": title, "slug": slug, "url": url, "tokens": n_tok})
             continue
         try:
             data = _api({"action": "parse", "page": title, "prop": "wikitext"})

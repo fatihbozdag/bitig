@@ -134,15 +134,16 @@ This plot lists the words that most distinguish the two authors. The
 **top-left corner** shows words Madison uses in every essay that Hamilton never
 uses. The **bottom-right corner** shows Hamilton's habits that Madison avoids.
 
-From the underlying table (`zeta/table_0.parquet`), the top fingerprints are:
+From the underlying tables (`zeta/table_0.parquet` for Hamilton,
+`zeta/table_1.parquet` for Madison), the top fingerprints are:
 
-| Hamilton likes to say …  | Madison likes to say …        |
-|--------------------------|-------------------------------|
-| upon                     | here                          |
-| already                  | order                         |
-| fact                     | thus                          |
-| jealousy                 | modern                        |
-| kind, mere, furnish      | judicial, elected, consequently |
+| Zeta score (absolute) | Hamilton likes to say …         | Madison likes to say …            |
+|-----------------------|---------------------------------|-----------------------------------|
+| 1.00                  | already, fact, jealousy, upon   | here, order                       |
+| 0.75                  | after, ambition, answer, …      | abolish, adversaries, alone, …    |
+
+With only four essays per author many words tie. Tied words are listed in
+alphabetical order, which also decides which of them make the top 20.
 
 The word **"upon"** is the most famous tell in this corpus — Hamilton used it
 constantly, Madison barely at all. Mosteller and Wallace noticed the same
@@ -200,7 +201,7 @@ bitig report examples/quickstart/results/demo \
 ```
 
 Open `results/demo/report.html` in a browser — you'll get a single page with
-the figures, the feature table, and every parameter the run used (for
+the figures, the result values, and every parameter the run used (for
 reproducibility).
 
 ---
@@ -224,11 +225,12 @@ attribution on top).
 ## Where to go next
 
 - **Try your own corpus.** Drop your own `.txt` files into a new folder,
-  write a 2-column `metadata.tsv`, and point `study.yaml` at it.
+  write a tab-separated `metadata.tsv` with `filename`, `author` and `role`
+  columns (`role` = `train` or `test`), and point `study.yaml` at it.
 - **Swap in other authors.** Project Gutenberg has thousands of public-domain
   books. Pick three authors, grab 5 novels each, and ask bitig who wrote
   your favourite anonymous chapter.
-- **Read the full design.** `docs/superpowers/specs/2026-04-17-bitig-stylometry-package-design.md`
+- **Read the full design.** `docs/superpowers/specs/2026-04-17-tamga-stylometry-package-design.md`
   explains every method and feature in detail.
 
 ## One-page cheatsheet
@@ -236,16 +238,17 @@ attribution on top).
 ```bash
 # 1. scaffold a study
 bitig init my-study && cd my-study
-# 2. put .txt files into corpus/ and write metadata.tsv
-# 3. run
+# 2. put .txt files into corpus/, write corpus/metadata.tsv (filename, author, role),
+#    and in study.yaml under corpus: set
+#      metadata: corpus/metadata.tsv
+#      filter: {role: [train]}
+# 3. run (this also writes the default figures)
 bitig run study.yaml --name demo
-# 4. render
-python examples/quickstart/render_figures.py  # or your own variant
-# 5. attribute an unknown document
+# 4. attribute an unknown document
 bitig delta corpus --method burrows --mfw 500 \
-    --metadata metadata.tsv --group-by author \
+    --metadata corpus/metadata.tsv --group-by author \
     --test-filter role=test
-# 6. report
+# 5. report
 bitig report results/demo --output results/demo/report.html
 ```
 

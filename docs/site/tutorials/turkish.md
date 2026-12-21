@@ -21,9 +21,10 @@ bitig info
 
 The `language` row shows `tr`.
 
-Stanza (through `spacy-stanza`) is only needed for `bitig ingest` and for spaCy-based
-features in the Python API. The features that `bitig run` builds (MFW, n-grams, function
-words, punctuation, lexical diversity, readability) work from the raw text and never load
+Stanza (through `spacy-stanza`) is only needed for `bitig ingest` and for
+`SpacyPipeline(language="tr")` in the Python API. The POS, dependency and sentence-length
+extractors load native spaCy models only and cannot use it. The features that
+`bitig run` builds (MFW, n-grams, function words, punctuation, lexical diversity, readability) work from the raw text and never load
 Stanza.
 
 ## Corpus
@@ -87,11 +88,12 @@ The `examples/turkish_seyfettin/` directory in the repository ships a complete,
 end-to-end run against 28 short stories by Ömer Seyfettin (1884-1920; in the
 Turkish public domain since 1991), scraped from
 [tr.wikisource.org](https://tr.wikisource.org) by `fetch_corpus.py`. The corpus is
-committed alongside the study, so you do not need to fetch it again:
+committed alongside the study, so you do not need to fetch it again. Run
+these from the root of a clone of the repository:
 
 ```bash
 bitig run examples/turkish_seyfettin/study.yaml --name seyfettin
-# optional: re-download the stories (~30s, polite to Wikisource)
+# optional: re-download the stories (delete corpus/*.txt first; existing files are kept)
 python examples/turkish_seyfettin/fetch_corpus.py --n 30
 ```
 
@@ -122,12 +124,12 @@ examples/turkish_seyfettin/results/seyfettin/
 
 ### PCA on the MFW-500 lexical space
 
-PC1 explains **8.0 %** of the variance, PC2 explains **6.9 %**. No single component
+PC1 explains **8.0 %** of the variance, PC2 explains **6.8 %**. No single component
 dominates: the lexical variance inside one author is spread across many small axes.
 
-**Largest loadings — PC1**: `o`, `akşam`, `gül`, `bana`, `karşı`, `bakıyordu`, `nihayet`, `ki`.
+**Largest loadings — PC1**: `o`, `gül`, `akşam`, `karşı`, `bana`, `bakıyordu`, `ki`, `nihayet`.
 
-**Largest loadings — PC2**: `durdu`, `idi`, `başını`, `hafif`, `değildi`, `üzerine`, `şeyler`, `tarafa`.
+**Largest loadings — PC2**: `idi`, `durdu`, `başını`, `hafif`, `değildi`, `üzerine`, `şeyler`, `tarafa`.
 
 `pca/pca_biplot.png` overlays the top-15 loading vectors onto the same 2-D projection.
 
@@ -137,14 +139,16 @@ Cutting the dendrogram (`ward/dendrogram.png`) at four flat clusters yields:
 
 | Cluster | n  | Members | Story length (tokens) |
 |--------:|---:|---|---|
-| 0       | 17 | `and`, `antiseptik`, `elma`, `kasag`, … | median 1 152 (326–3 115) |
-| 1       |  9 | `aleko`, `bomba`, `ferman`, `forsa`, … | median 2 418 (1 096–4 455) |
+| 0       |  2 | `antiseptik`, `bir_kay_s_n_tesiri` | median 595 (551–639) |
+| 1       | 24 | `aleko`, `and`, `ask_dalgas`, `ask_ve_ayak_parmaklar`, … | median 1 794 (326–4 455) |
 | 2       |  1 | `keramet` | 508 |
 | 3       |  1 | `hediye` | 454 |
 
-Story length tracks the clusters: the two singletons are the second- and third-shortest
-stories, and cluster 1 collects the longer ones. z-scored MFW counts get noisy in short
-texts, so short stories drift away from the main cloud regardless of topic. This is not a
+Story length partly tracks the clusters: all four stories outside the main cluster are among
+the six shortest (the singletons are the second- and third-shortest, the two-story cluster
+the fifth- and sixth-shortest), although the shortest story itself stays in the main cluster.
+z-scored MFW counts get noisy in short texts, so short stories tend to drift away from the
+main cloud regardless of topic. This is not a
 bug in the method — it is the natural consequence of MFW estimation variance at small *N*:
 
 > If you are running stylometry on Turkish short prose, raise the per-document
@@ -186,8 +190,9 @@ Contextual embeddings are not a `bitig run` feature type. Use them from Python w
 ## Notes on Turkish specifics
 
 - **Morphology.** Turkish is agglutinative; a token like `evlerinizden` packs
-  `ev+ler+iniz+den` into one form. Stanza's Turkish BOUN model lemmatises and tags these
-  correctly, which matters for POS-ngram and dependency-based features.
+  `ev+ler+iniz+den` into one form. Stanza's default Turkish model gives lemmas
+  and tags for such forms. Use it through `SpacyPipeline(language="tr")`; bitig's own feature
+  extractors do not read these lemmas and tags.
 - **Syllable counting.** Both Ateşman and Bezirci-Yılmaz count syllables using a
   vowel-counter specialised for Turkish orthography (including `ı`, `ğ`, `ş`, `ç`, `ü`,
   `ö`).
@@ -200,6 +205,7 @@ Contextual embeddings are not a `bitig run` feature type. Use them from Python w
 - **`ModuleNotFoundError: No module named 'spacy_stanza'`** — run
   `uv pip install 'bitig[turkish]'`.
 - **`FileNotFoundError: ... stanza_resources/tr/default.zip`** — run
-  `python -c "import stanza; stanza.download('tr')"`. The model is about 600 MB.
+  `python -c "import stanza; stanza.download('tr')"`. The model is about
+  340 MB to download and takes about 700 MB on disk.
 - **Very slow first ingest on MPS.** Stanza's Turkish model does not yet support Apple
   Silicon MPS. Expect CPU parse rates on first run; subsequent runs are cache hits.

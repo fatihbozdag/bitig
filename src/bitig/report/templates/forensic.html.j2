@@ -48,6 +48,7 @@
   }
   .signed { color: #2f7a2f; }
   .draft { color: #b97400; }
+  .stale { background: #fff3d6; border-left: 4px solid #b97400; padding: 0.6em 1em; }
 </style>
 </head>
 <body>
@@ -67,6 +68,10 @@
   bitig {{ bitig_version }} ·
   case hash: {{ case_state_hash[:12] }}…
 </p>
+
+{% if stale_run_note %}
+<p class="stale"><strong>Results out of date.</strong> {{ stale_run_note }}</p>
+{% endif %}
 
 {% if hypothesis_p or hypothesis_d %}
 <h2>Hypotheses</h2>
@@ -117,6 +122,12 @@
   <tr>{% for s in headline_scalars %}<th>{{ s.label }}</th>{% endfor %}</tr>
   <tr>{% for s in headline_scalars %}<td><span class="mono">{{ s.value }}</span></td>{% endfor %}</tr>
 </table>
+{% endif %}
+
+{% if run_notes %}
+<h2>Other methods in this run</h2>
+{% for note in run_notes %}<p>{{ note }}</p>
+{% endfor %}
 {% endif %}
 
 <div class="two-col">

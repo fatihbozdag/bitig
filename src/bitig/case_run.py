@@ -13,11 +13,12 @@ as the latest run. :func:`perform_run` makes that distinction explicit.
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Literal
 
-from bitig.cases import Case, _evidence_doc_id
+from bitig.cases import Case, CaseError, _evidence_doc_id
 from bitig.runner import run_study
 
 RunStatus = Literal["succeeded", "partial", "failed", "blocked"]
@@ -110,11 +111,17 @@ def perform_run(case: Case) -> RunOutcome:
         # The state this run is computed on; signing refuses it once the case
         # changes (audit 2026-09-26 N-P1.2).
         state_hash = case._case_state_hash()
-        run_dir = run_study(
-            case.study_yaml_path, output_dir=case.runs_dir, run_name=run_id, corpus=corpus
-        )
+        with warnings.catch_warnings():
+            # The built-in recipes name a feature on verify and zeta, which ignore it;
+            # the examiner cannot act on that warning.
+            warnings.filterwarnings("ignore", message=".*`features` is not used by this kind")
+            run_dir = run_study(
+                case.study_yaml_path, output_dir=case.runs_dir, run_name=run_id, corpus=corpus
+            )
     except Exception as exc:
-        return RunOutcome("failed", f"{type(exc).__name__}: {exc}", run_id=run_id)
+        # run_study may have failed before it created the run directory.
+        kept = run_id if (case.runs_dir / run_id).is_dir() else None
+        return RunOutcome("failed", f"{type(exc).__name__}: {exc}", run_id=kept)
 
     methods: list[MethodOutcome] = []
     for method_dir in sorted(p for p in run_dir.iterdir() if p.is_dir()):
@@ -137,7 +144,15 @@ def perform_run(case: Case) -> RunOutcome:
         )
 
     # Only record a run that produced at least one result.
-    case.register_run(run_id, case_state_hash=state_hash)
+    try:
+        case.register_run(run_id, case_state_hash=state_hash)
+    except CaseError as exc:  # e.g. the case was changed elsewhere during the run
+        return RunOutcome(
+            "failed",
+            f"The analysis finished but the run was not recorded: {exc}",
+            run_id=run_id,
+            methods=methods,
+        )
     if n_ok < len(methods):
         return RunOutcome(
             "partial",
@@ -162,8 +177,9 @@ def _verify_inputs_problem(case: Case, params: dict[str, Any], group_by: str | N
         return f"Case verification groups known documents by author, not {group_by!r}."
     if any(e.author is None for e in evidence.known):
         return "Every known document needs an author label for verification."
-    candidate = str(params.get("candidate") or "").strip()
-    if not candidate:
+    # Compared unstripped below: the method matches author labels exactly.
+    candidate = str(params.get("candidate") or "")
+    if not candidate.strip():
         return "Set the 'Candidate author' parameter (the author label of the suspect's texts)."
     authors = sorted({str(e.author) for e in evidence.known})
     if candidate not in authors:

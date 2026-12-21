@@ -6,15 +6,17 @@ from pathlib import Path
 
 from nicegui import ui
 
-from bitig.cases import Case
-from bitig.gui.case_layout import case_shell
+from bitig.cases import Case, _evidence_doc_id
+from bitig.gui.case_layout import case_shell, render_banner
 from bitig.gui.pages.case._helpers import (
+    OUTDATED_RUN,
     headline_scalars,
+    latest_run_is_current,
     load_latest_result,
     resolve_case,
     short_hash,
 )
-from bitig.gui.state import get_state
+from bitig.report.scalars import fmt_scalar, gi_scores, nearest_candidates
 from bitig.result import Result
 
 
@@ -24,7 +26,6 @@ def case_findings_page(case_id: str) -> None:
     if case is None:
         ui.label(f"Case not found: {case_id}").classes("p-6")
         return
-    get_state().current_case_id = case_id
 
     with case_shell(case, "findings"):
         _render_body(case)
@@ -32,6 +33,9 @@ def case_findings_page(case_id: str) -> None:
 
 def _render_body(case: Case) -> None:
     result = load_latest_result(case)
+
+    if latest_run_is_current(case) is False:
+        render_banner(OUTDATED_RUN)
 
     # Headline scalar row (spec §5.4).
     scalars = headline_scalars(case, result)
@@ -44,6 +48,9 @@ def _render_body(case: Case) -> None:
                 ui.label(label).classes("bitig-mono bitig-muted text-xs")
                 cls = "text-2xl bitig-accent" if first else "text-2xl"
                 ui.label(value).classes(cls)
+
+    if result is not None:
+        _document_tables(case, result)
 
     # Figure gallery + run summary side panel.
     with ui.row().classes("w-full gap-4 mt-4"):
@@ -69,13 +76,43 @@ def _render_body(case: Case) -> None:
         ).props("color=amber").set_enabled(result is not None)
 
 
-def _figure_gallery(case: Case) -> None:
-    """Find every PNG / HTML under the latest run dir and list a thumbnail row.
+def _document_tables(case: Case, result: Result) -> None:
+    """Per-document results that the headline row cannot hold."""
+    gi_rows = gi_scores(result.values)
+    if len(gi_rows) > 1:
+        ui.label("GI score per document (uncalibrated)").classes("font-semibold mt-4")
+        ui.table(
+            columns=[
+                {"name": "document", "label": "document", "field": "document"},
+                {"name": "score", "label": "GI score", "field": "score"},
+            ],
+            rows=[{"document": doc, "score": fmt_scalar(score)} for doc, score in gi_rows],
+        ).classes("w-full")
 
-    Wiring to the static/interactive plotly dispatcher (PR #37) is deferred
-    to the polish pass — this commit just lists what's on disk so the
-    analyst can confirm the figures landed.
-    """
+    candidates = nearest_candidates(result)
+    if candidates:
+        roles = {_evidence_doc_id(e): e.role for e in case.record.evidence.all_files()}
+        ui.label("Nearest candidate per document (uncalibrated)").classes("font-semibold mt-4")
+        ui.label(
+            "The closest of the registered candidates. This is not a probability or a "
+            "likelihood ratio, and one candidate is always closest. Known documents are "
+            "in-sample: the method was fitted on them."
+        ).classes("bitig-muted text-xs")
+        ui.table(
+            columns=[
+                {"name": "document", "label": "document", "field": "document"},
+                {"name": "role", "label": "role", "field": "role"},
+                {"name": "nearest", "label": "nearest candidate", "field": "nearest"},
+            ],
+            rows=[
+                {"document": doc, "role": roles.get(doc, "—"), "nearest": author}
+                for doc, author in candidates
+            ],
+        ).classes("w-full")
+
+
+def _figure_gallery(case: Case) -> None:
+    """List every figure file under the latest run dir, with thumbnails for PNGs."""
     if case.record.latest_run is None:
         ui.label("(no run yet)").classes("bitig-muted")
         return
@@ -116,8 +153,14 @@ def _run_summary(case: Case, result: Result | None) -> None:
     _kv("corpus hash", short_hash(r.corpus_hash))
     if r.latest_run:
         _kv("run", r.latest_run)
-    with ui.row().classes("items-center gap-1 mt-2"):
-        ui.label("● reproducible").classes("bitig-ok bitig-mono text-xs")
+    current = latest_run_is_current(case)
+    if current is not None:
+        text, klass = (
+            ("● matches current case settings", "bitig-ok")
+            if current
+            else ("● case changed since this run; re-run", "bitig-warn")
+        )
+        ui.label(text).classes(f"{klass} bitig-mono text-xs mt-2")
 
 
 def _kv(label: str, value: str) -> None:

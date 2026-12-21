@@ -1,8 +1,8 @@
 # bitig Forensic Lab — UI design spec
 
-Status: locked from brainstorm session `50552-1778966027` (2026-05-17).
-Mockups under `.superpowers/brainstorm/50552-1778966027/content/`:
-`visual-direction.html`, `nav-ia.html`, `method-picker.html`, `findings-and-report.html`.
+Status: original design (2026-05-17), implemented and since extended. Current behaviour:
+[`docs/site/forensic/case-workflow.md`](../docs/site/forensic/case-workflow.md). The mockups
+named below are not in the repository.
 
 ## 1. Decisions locked
 

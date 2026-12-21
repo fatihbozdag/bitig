@@ -42,7 +42,7 @@ log_lrs = scorer.predict_log_lr(test_scores, base=10.0)
 
 | Yöntem | Ne zaman kullanılır |
 |---|---|
-| `"platt"` | Küçük kalibrasyon kümeleri (sınıf başına < 100). Parametrik; sigmoid eşleme varsayar. Sağlamdır. |
+| `"platt"` | Küçük kalibrasyon kümeleri (sınıf başına < 100; ≥ 2 zorunludur). Parametrik; sigmoid eşleme varsayar. Sağlamdır. |
 | `"isotonic"` | Daha büyük kalibrasyon kümeleri (sınıf başına ≥ 100 önerilir; ≥ 20 zorunludur). Parametrik olmayan; esnek. |
 
 Platt kesin monotondur; sıra düzenini ve AUC'yi korur. İzotonik yalnızca azalmayandır: puanları eşit basamaklarda birleştirir ve AUC'yi biraz düşürebilir.
@@ -53,7 +53,7 @@ Platt kesin monotondur; sıra düzenini ve AUC'yi korur. İzotonik yalnızca aza
 *Şu durumda kullanmayın:* puan-olasılık ilişkiniz monoton değilse veya keskin kıvrımlar içeriyorsa — Platt'ın sigmoidi yetersiz kalır.
 *Beklenen sonuç:* skaler parametreli sigmoid uyumu; `predict_proba`, `1 / (1 + exp(a*score + b))` aracılığıyla kalibre edilmiş olasılıklar üretir.
 
-### Izotonik kalibrasyon
+### İzotonik kalibrasyon
 
 *Şu durumda kullanın:* puanlayıcınızın karar sınırı doğrusal değilse ve parametrik olmayan bir eğri uydurmak için yeterli etiketli denemeniz varsa (sınıf başına ≥ 100 önerilir).
 *Şu durumda kullanmayın:* geliştirme kümeniz küçükse — sınıf başına 20'den az deneme reddedilir.

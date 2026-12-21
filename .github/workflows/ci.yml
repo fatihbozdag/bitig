@@ -7,6 +7,12 @@ on:
   schedule:
     - cron: "0 6 * * 1"   # weekly Monday 06:00 UTC — catch upstream spaCy breakage
   workflow_call:          # publish.yml runs the full suite before releasing
+    inputs:
+      ref:
+        description: "Ref to test; empty means the commit that triggered the run."
+        type: string
+        required: false
+        default: ""
   workflow_dispatch:
 
 permissions:
@@ -20,9 +26,11 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v3
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.11"
       - run: uv pip install --system -e ".[dev]"
@@ -35,12 +43,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest]
         python: ["3.11", "3.12", "3.13"]
+        # One macOS leg only: hosted macOS runners are often not acquired, which
+        # cancels the job and fails the whole run.
+        include:
+          - os: macos-latest
+            python: "3.13"
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v3
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: ${{ matrix.python }}
       - run: uv pip install --system -e ".[dev]"
@@ -59,9 +74,11 @@ jobs:
     name: extras (gui + report + pdf)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v3
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.11"
       - name: Install WeasyPrint system libraries
@@ -81,16 +98,18 @@ jobs:
         run: pytest -n auto -m "not slow"
 
   # Slow tests (consensus, the Bayesian model, slow CLI paths) are excluded from the
-  # jobs above and previously ran nowhere (audit 2026-09-26). Embedding tests skip
-  # unless bitig[embeddings] is installed.
+  # jobs above and previously ran nowhere (audit 2026-09-26). The embedding
+  # tests skip here; the Turkish job of tests-multilang.yml runs them.
   slow:
     name: slow tests
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v3
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.11"
       - run: uv pip install --system -e ".[dev,bayesian]"

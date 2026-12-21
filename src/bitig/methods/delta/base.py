@@ -34,6 +34,12 @@ class _DeltaBase(ClassifierMixin, BaseEstimator):
 
     def fit(self, X: FeatureMatrix | np.ndarray, y: np.ndarray) -> _DeltaBase:  # noqa: N803
         X_arr = _as_ndarray(X)  # noqa: N806
+        if X_arr.shape[1] == 0:
+            # Every distance would be equal, so argmax would name the first author for all texts.
+            raise ValueError(
+                "no features left: every candidate word was removed "
+                "(check n and min_df against the number of training documents)"
+            )
         y_arr = np.asarray(y)
         self.classes_ = np.unique(y_arr)
         self.centroids_ = {label: X_arr[y_arr == label].mean(axis=0) for label in self.classes_}

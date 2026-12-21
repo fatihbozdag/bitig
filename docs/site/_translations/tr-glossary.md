@@ -7,7 +7,7 @@ hide:
 # Turkish terminology glossary
 
 This file pins the Turkish rendering of recurring technical terms used across the bitig
-documentation. It is not rendered in the public navigation. Translators MUST consult this
+documentation. It is excluded from the published site. Translators MUST consult this
 table before drafting or updating a Turkish page; consistency is enforced by grep before
 each commit.
 

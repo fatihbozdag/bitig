@@ -87,7 +87,7 @@ insensitive to content words, sensitive to register and syntactic register.
 do), or your corpus is very small per-doc.
 *Expect:* dense count matrix over POS n-grams. `tagset="coarse"` (default) uses the
 Universal POS tags (`token.pos_`; fewer dimensions); `tagset="fine"` uses the model's
-fine-grained tags (`token.tag_`).
+fine-grained tags (`token.tag_`). Any other `tagset` is an error.
 
 #### DependencyBigramExtractor
 `DependencyBigramExtractor(spacy_model="en_core_web_trf", lowercase=True)`
@@ -119,7 +119,8 @@ punctuation usage is remarkably author-specific and corpus-robust.
 (e.g., OCR output without correction).
 *Expect:* `(n_docs, 32)` matrix of raw counts, one column per character in Python's
 `string.punctuation`. It takes no `scale` argument; normalise downstream if documents
-differ in length.
+differ in length. Typographic quotes, dashes and ellipses, `« »` and `¿ ¡` are not counted, so
+normalise editions that use them first.
 
 #### ReadabilityExtractor
 `ReadabilityExtractor(indices=None, language=None)`
@@ -140,7 +141,8 @@ default is used — for English `flesch`, `flesch_kincaid`, `gunning_fog`; `cole
 per-sentence token counts. Small but strong stylistic signal.
 *Don't use when:* your text has aggressive sentence-boundary errors (e.g., ALL
 CAPS legal text breaks most sentencizers).
-*Expect:* `(n_docs, 3)` matrix with columns `mean`, `sd`, `skew`.
+*Expect:* `(n_docs, 3)` matrix with columns `mean`, `sd`, `skew`. Lengths are in spaCy tokens,
+punctuation included.
 
 #### LexicalDiversityExtractor
 `LexicalDiversityExtractor(indices=("ttr", "yules_k"))`
@@ -166,8 +168,10 @@ fast enough for moderate corpora.
 *Don't use when:* your hardware lacks GPU / MPS and your corpus is large (CPU
 inference is slow), or when interpretability matters (these vectors are opaque).
 *Expect:* `(n_docs, embedding_dim)` dense matrix. With `model=None` the model is chosen
-per language at fit time (English: `sentence-transformers/all-mpnet-base-v2`). Requires
-`bitig[embeddings]`.
+per language at fit time (English: `sentence-transformers/all-mpnet-base-v2`). The model's own
+pooling layer decides; `pool` currently has no effect here. Use `ContextualEmbeddingExtractor`
+to choose the pooling. Each document is encoded as one text, and text beyond the model's maximum
+sequence length is dropped; split long documents first. Requires `bitig[embeddings]`.
 
 #### ContextualEmbeddingExtractor
 `ContextualEmbeddingExtractor(model=None, language=None, layer=-1, pool="mean", device=None, max_length=512)`
@@ -178,22 +182,36 @@ with configurable pooling (`pool="mean"`, `"cls"` or `"max"`).
 *Don't use when:* you don't need a specific model's representation — use
 `SentenceEmbeddingExtractor` for a lighter, faster default.
 *Expect:* `(n_docs, hidden_dim)` dense matrix. With `model=None` the model is chosen per
-language (English: `bert-base-uncased`; Turkish: `dbmdz/bert-base-turkish-cased`).
+language (English: `bert-base-uncased`; Turkish: `dbmdz/bert-base-turkish-cased`). Only the
+first `max_length` tokens (default 512) of each document are used; split long documents first.
 Requires `bitig[embeddings]`.
 
 ## Composing features
 
-Two ways to build a multi-feature matrix:
+Only the Python API can combine matrices. A `study.yaml` may define several features, but each
+method uses one of them.
 
 ### Python
 
 ```python
+from dataclasses import replace
+
+import numpy as np
+from sklearn.preprocessing import StandardScaler
+
 from bitig import MFWExtractor, PunctuationExtractor
 
 mfw = MFWExtractor(n=200, scale="zscore").fit_transform(corpus)
 punct = PunctuationExtractor().fit_transform(corpus)
+
+# Punctuation comes as raw counts: convert to rates per character, then z-score.
+lengths = np.array([[len(d.text)] for d in corpus.documents])
+punct = replace(punct, X=StandardScaler().fit_transform(punct.X / lengths))
 combined = mfw.concat(punct)  # (n_docs, n_mfw + n_punct)
 ```
+
+Without the scaling step the raw counts dominate every distance: on the Federalist corpus the 32
+punctuation columns carry 95% of the variance of the combined matrix, against 5% with it.
 
 ### study.yaml
 
@@ -207,7 +225,8 @@ features:
     type: punctuation
 ```
 
-Methods can reference feature ids; the runner builds each matrix once and reuses it.
+Methods refer to a feature by its id; the runner builds each matrix once and reuses it. When a
+method's `features` is a list, only the first entry is used and `bitig run` warns.
 
 ## Forensic feature extractors
 
@@ -226,7 +245,8 @@ is faster and carries more signal per dimension.
 `categories=None` keeps all seven categories, i.e. no filtering.
 
 Sapkota et al. 2015 found affix + punctuation n-grams worked best across topics; pass
-`categories=("prefix", "suffix", "punct")` explicitly to get that subset.
+`categories=("prefix", "suffix", "punct")` explicitly to get that subset. `categories` must be a
+list or tuple.
 
 #### distort_corpus
 `distort_corpus(corpus, mode="dv_ma")`
@@ -245,10 +265,12 @@ See [Topic-invariant features](../forensic/topic-invariance.md).
 ## Scaling
 
 `MFWExtractor`, `CharNgramExtractor`, `WordNgramExtractor`, `FunctionWordExtractor` and
-`CategorizedCharNgramExtractor` accept `scale ∈ {"none", "zscore", "l1", "l2"}`:
+`CategorizedCharNgramExtractor` accept `scale ∈ {"none", "zscore", "l1", "l2"}`. Any other value,
+including `None`, raises an error at fit time.
 
 - `none` — raw counts. Use for Bayesian Wallace–Mosteller.
-- `l1` — rows normalised to sum to 1 over the retained features. Use for Zeta-like contrast methods.
+- `l1` — rows normalised to sum to 1 over the retained features. Use when you want proportions
+  among those features.
 - `l2` — unit-norm rows. Use for cosine-based distances.
 - `zscore` — per-column z-score on training means / SDs (Stylo convention). For MFW the
   z-scored values are relative frequencies, `count / document token count` (the same for

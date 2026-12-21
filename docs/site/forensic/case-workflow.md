@@ -47,6 +47,8 @@ The case id has to be a single path component (`[A-Za-z0-9._-]+`). `case.json` h
 - settings: `recipe`, `mode`, `overrides`
 - the registered evidence (path, `sha256`, whitespace token count, role, author)
 - `study_hash`, `corpus_hash`, `runs`, `latest_run` and `latest_run_state_hash`
+- `latest_run_manifest_hash`: hash of the latest run's files. Runs recorded by older bitig
+  versions do not have it.
 - the signing fields
 - the append-only `custody_log`
 - `forked_from`
@@ -198,8 +200,8 @@ bitig case list --cases-dir cases
 records it in `case.json`. It refuses:
 
 - a destination file that already exists;
-- a file stem that is already registered under the other role. The stem is the document
-  id in the run, so `questioned/alice.txt` and `known/alice.txt` cannot both exist;
+- a file stem that is already registered, under either role. The stem is the document id in the
+  run, so `questioned/alice.txt` and `known/alice.txt` cannot both exist;
 - any change to a signed case.
 
 **Only registered files are analysed and sealed.** A run builds its corpus from the
@@ -277,7 +279,7 @@ evidence and records the case-state hash the run is computed on. The run writes 
 |---|---|
 | `succeeded` | Every method produced a result; the run becomes `latest_run`. |
 | `partial` | Some methods wrote `error.txt`; the run is still recorded. |
-| `failed` | No method succeeded; the run directory stays on disk but is **not** recorded. |
+| `failed` | No method succeeded, or the analysis finished but could not be recorded because the case was changed during the run. The run directory stays on disk but is **not** recorded. |
 | `blocked` | A guard refused the run; nothing was executed. |
 
 `bitig case run` prints `✓` or `✗` (with the error) for each method, then the run
@@ -291,9 +293,9 @@ directory and the status. Its exit code is **0** when every method succeeded, **
 
     An explicit `target_ids` list in `overrides` must name exactly the registered
     questioned documents. Such a list is there because you set it, or because an earlier
-    bitig version froze it when you called `set_param`. If it leaves a questioned document out, or
-    names an id that is not a registered questioned document, the run is blocked before
-    anything executes:
+    bitig version froze it when you called `set_param` or saved the *Custom* editor. If it
+    leaves a questioned document out, or names an id that is not a registered questioned
+    document, the run is blocked before anything executes:
 
     ```text
     blocked — The verify method's target list does not match the questioned evidence:
@@ -307,8 +309,9 @@ directory and the status. Its exit code is **0** when every method succeeded, **
 ## Reports
 
 `bitig.report.case_report.build_case_report(case)` renders `report/draft.html` for an
-unsigned case. The GUI Report step shows it. The forensic or research template is chosen
-by the case mode.
+unsigned case. The forensic or research template is chosen by the case mode. The GUI
+Report step does not show this file. It shows its own on-screen summary (see
+[In the GUI](#in-the-gui)).
 
 - **Forensic report**:
     - question, headline scalars, method paragraph and figures;
@@ -322,8 +325,18 @@ by the case mode.
   likelihood ratio**, with no ENFSI verbal scale. A likelihood ratio, Hp/Hd hypotheses
   and the verbal scale appear only when the result actually contains a calibrated `lr`
   or `log_lr`. See [Calibration](calibration.md) for how to obtain one.
-- **Research report**: research question (the recipe), headline result, methods, figures,
-  the registered evidence and the custody log.
+  If a run exists but verification produced no readable result, the report says that it
+  makes no statement about authorship.
+- **Research report**:
+    - research question (the recipe), headline result, methods and figures;
+    - for Delta and Bayesian results, the nearest candidate per document, labelled as
+      uncalibrated;
+    - for Zeta, the top words of each group;
+    - the registered evidence (role, file, tokens, hash), the custody log and the fork note.
+
+Both reports have a section *Other methods in this run* when the run holds results that the
+report does not describe, or methods that failed. A draft starts with a *Results out of
+date* banner when the evidence, settings or custody log changed after the latest run.
 
 `build_case_report(case, format="pdf")` writes `report/final.pdf` with WeasyPrint. This
 needs `pip install "bitig[reports]"`, and the GUI has an *Export PDF* button for it. For
@@ -341,8 +354,11 @@ Signing is refused (`Cannot sign: …`) unless all of these hold:
 
 - evidence is registered;
 - custody is intact;
+- no unregistered files lie under `evidence/`;
 - `study.yaml` is unedited;
-- a successful run exists;
+- a successful run exists, and every `result.json` in it is present and readable;
+- the run's files are unchanged since the run was recorded (checked for runs that have a
+  `latest_run_manifest_hash`);
 - that run was computed on the **current** case state. Re-acknowledging evidence or
   changing settings after the run means you must re-run first.
 
@@ -456,9 +472,11 @@ Runs, reports and the signed state are not copied. Every fork records `forked_fr
 
 - the parent id, the time and the parent's `case_state_hash`;
 - the parent's registered evidence hashes;
-- any custody mismatches.
+- any custody mismatches;
+- the parent's own `custody_log` and `forked_from`, when it has them.
 
-`forked_from` is part of the fork's sealed state, and the report prints a note about it.
+`forked_from` is part of the fork's sealed state, and the report prints the whole chain of
+forks with the re-acknowledged changes of each source case.
 
 If the source fails custody, the fork is **refused**: copying would give the altered
 files fresh hashes in a clean case. `--acknowledge-mismatch "<reason>"` allows the fork
@@ -485,17 +503,25 @@ The GUI has no fork button. Its messages point to `bitig case fork`.
 ## In the GUI
 
 `bitig gui` requires `pip install "bitig[gui]"`. Open *Forensic Lab →* to reach the case
-list (`/case`) and *New case*. The five steps are:
+list (`/case`) and *New case*. A new case needs a title and an examiner. The five steps are:
 
 - **Evidence**: register questioned and known files (known files need an author label),
-  set the control reference, see custody status and re-acknowledge changed files. *Add
-  file* uses the native file picker, so it is disabled under `--no-native`.
+  set the control reference, see custody status, re-acknowledge changed files and see
+  unregistered files under `evidence/`. *Add file* uses the native file picker, so it is
+  disabled under `--no-native`.
 - **Method**: choose a recipe tile, edit its parameters in the drawer, or open the
-  *Custom* editor for `study.yaml`.
+  *Custom* editor for `study.yaml`. A new recipe is applied when you press *Save* in the
+  drawer, which discards the current settings. *Cancel* changes nothing.
 - **Run**: runs `perform_run` and lists the methods that succeeded or failed.
-- **Findings**: shows the latest run's results.
-- **Report**: shows the draft report and has *Export PDF*, *Sign & lock* (Null plugin
-  only) and *Verify seal* (optional HMAC key).
+- **Findings**: shows the latest run's results and figures. When several documents were
+  questioned it lists the General Impostors score of each one. For Delta it lists the nearest
+  candidate per document without an author label, marked as uncalibrated.
+- **Report**: shows an on-screen summary (headline result, method, fork note and
+  re-acknowledged evidence changes; for forensic cases also the evidence). The full report
+  is `draft.html` or the PDF. The step has *Export PDF*, *Sign & lock* (Null plugin only)
+  and *Verify seal* (optional HMAC key; signed cases only).
+
+Findings and Report show a warning when the case changed after the latest run.
 
 ## Read next
 

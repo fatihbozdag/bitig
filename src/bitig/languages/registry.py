@@ -50,7 +50,7 @@ REGISTRY: dict[str, LanguageSpec] = {
         backend="spacy",
         readability_indices=("flesch_amstad", "wiener_sachtextformel"),
         contextual_embedding_default="deepset/gbert-base",
-        sentence_embedding_default="deepset/gbert-base-sts",
+        sentence_embedding_default="sentence-transformers/paraphrase-multilingual-mpnet-base-v2",
     ),
     "es": LanguageSpec(
         code="es",

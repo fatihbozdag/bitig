@@ -29,11 +29,12 @@ result.save("results/demo/pca")   # result.json + table_*.parquet yazar
   uygun olduğu yerde her yöntem için varsayılan bir figür üretir (örneğin indirgeyiciler için
   `scatter.png`, hiyerarşik kümeleme için `dendrogram.png`, Zeta için `zeta.png`)
 
-`Result.from_json("results/demo/pca/result.json")` ile gidiş-dönüş sağlanır.
+`Result.from_json("results/demo/pca/result.json")` ile gidiş-dönüş sağlanır. Tablolar geri
+yüklenmez; `table_*.parquet` dosyalarını pandas ile okuyun.
 
 ## Köken bilgisi
 
-Her Result'ın `.provenance` alanı tam yeniden üretilebilirlik zarfını taşır:
+`bitig run` ile yazılan her Result'ın `.provenance` alanı tam yeniden üretilebilirlik zarfını taşır:
 
 ```python
 @dataclass
@@ -58,12 +59,17 @@ class Provenance:
     library_versions: dict[str, str]
 ```
 
+Python API'siyle oluşturduğunuz bir Result'ta, siz bir kayıt atayana kadar `provenance=None` olur.
 `Provenance.current(...)` çalışma zamanı ve girdilerinizden bir kayıt oluşturur.
 `Provenance.from_dict(...)` kaydedilmiş bir `result.json`'dan gidiş-dönüş sağlar.
 
+`feature_hash`, çalışmadaki bir özniteliği kullanmayan `zeta`, `consensus`, `rolling_delta` ve
+`verify` için null'dur. `library_versions`; numpy, scipy, scikit-learn, pandas, textstat, nltk ve
+pyphen'i, ayrıca kuruluysa umap-learn, numba, hdbscan, spacy-stanza ve stanza'yı kapsar.
+
 ### Yeniden üretilebilirlik sözleşmesi
 
-Aynı seed değeriyle, aynı ortamda (`library_versions` alanının kaydettiği Python, numpy, scikit-learn sürümleri) aynı corpus üzerinde aynı `study.yaml`'ın iki ayrı çalıştırılması **özdeş sonuç değerleri** üretir; tek istisna, çok iş parçacıklı BLAS'ın değiştirebildiği son basamaklardaki kayan nokta yuvarlamasıdır. `result.json` bayt düzeyinde özdeş değildir: `provenance.timestamp` her çalıştırmanın zamanını kaydeder. Çalıştırıcı, bir yöntem kendi değerini belirtmedikçe `cfg.seed` değerini şunlara iletir:
+Aynı seed değeriyle, aynı ortamda (`python_version` ve `library_versions` alanlarının kaydettiği Python ve kütüphane sürümleri) aynı corpus üzerinde aynı `study.yaml`'ın iki ayrı çalıştırılması **özdeş sonuç değerleri** üretir; tek istisna, çok iş parçacıklı BLAS'ın değiştirebildiği son basamaklardaki kayan nokta yuvarlamasıdır. `result.json` bayt düzeyinde özdeş değildir: `provenance.timestamp` her çalıştırmanın zamanını kaydeder. Çalıştırıcı, bir yöntem kendi değerini belirtmedikçe `cfg.seed` değerini şunlara iletir:
 
 - her indirgeyicinin (PCA, MDS, t-SNE, UMAP) ve k-means'in `random_state` parametresi
 - her `classify` tahmincisinin `random_state` parametresi ve Stratified K-Fold karıştırması
@@ -79,7 +85,8 @@ Hiyerarşik kümeleme, HDBSCAN ve Delta deterministiktir. Kayan nokta yuvarlamas
 results/demo/
 ├── resolved_config.json
 ├── burrows/
-│   └── result.json
+│   ├── result.json
+│   └── confusion_matrix.png
 ├── pca/
 │   ├── result.json
 │   ├── scatter.png         # varsayılan figür
@@ -93,9 +100,10 @@ results/demo/
 
 Başarısız olan bir yöntem, kendi dizinine hata izini içeren bir `error.txt` bırakır ve
 `bitig run` bu durumda 1 koduyla çıkar. Önceki bir çalıştırmayı barındıran dizin,
-`--overwrite` verilmedikçe reddedilir.
+`--overwrite` verilmedikçe reddedilir; verildiğinde önceki çıktılar ancak yeni derlem ve
+öznitelikler hazır olduğunda silinir.
 
-`build_report(results/demo, output="report.html")`, dizin altındaki her `result.json`'ı yükler ve tek bir HTML raporu oluşturur.
+`build_report("results/demo", output="report.html")`, dizin altındaki her `result.json`'ı yükler ve tek bir HTML raporu oluşturur.
 
 ## Sonraki adım
 

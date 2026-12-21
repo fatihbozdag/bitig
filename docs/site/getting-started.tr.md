@@ -7,14 +7,14 @@ bitig Python 3.11+ gerektirir.
 === "uv (önerilen)"
 
     ```bash
-    uv pip install bitig
+    uv pip install bitig "torch<2.16"
     python -m spacy download en_core_web_trf
     ```
 
 === "pip"
 
     ```bash
-    pip install bitig
+    pip install bitig "torch<2.16"
     python -m spacy download en_core_web_trf
     ```
 
@@ -24,7 +24,7 @@ bitig Python 3.11+ gerektirir.
 uv pip install "bitig[cluster]"     # reduce/cluster için UMAP + HDBSCAN
 uv pip install "bitig[bayesian]"    # hiyerarşik modeller için PyMC + arviz
 uv pip install "bitig[embeddings]"  # sentence-transformers + bağlamsal BERT
-uv pip install "bitig[viz]"         # plotly, kaleido, ete3
+uv pip install "bitig[viz]"         # plotly, kaleido
 uv pip install "bitig[reports]"     # PDF rapor dışa aktarımı için weasyprint
 uv pip install "bitig[gui]"         # `bitig gui` için NiceGUI + pywebview
 uv pip install "bitig[turkish]"     # Türkçe için Stanza arka ucu
@@ -32,7 +32,10 @@ uv pip install "bitig[docs]"        # mkdocs + material teması (bu siteyi derle
 ```
 
 spaCy modeli yalnızca `bitig ingest` ve Python API'sindeki ayrıştırmaya dayalı öznitelikler
-için gereklidir; `bitig run` ham metin üzerinde çalışır.
+için gereklidir; `bitig run` ham metin üzerinde çalışır. torch sınırı yalnızca `*_trf`
+modelleri içindir: bu modeller, torch 2.16'da kaldırılan `torch.jit.script` işlevine
+gereksinim duyan curated-transformers 0.1.x'i kullanır. Küçük model `en_core_web_sm` torch
+gerektirmez; onu `bitig ingest --spacy-model` ya da Python'da `spacy_model=` ile seçin.
 
 İngilizce okunabilirlik ölçütleri CMU sesletim sözlüğünü gerektirir ve bitig bu sözlüğü hiçbir
 zaman kendiliğinden indirmez. Sözlüğü bir kez `python -m nltk.downloader cmudict` ile kurun;
@@ -69,7 +72,8 @@ reddeder.
 `.txt` dosyalarından oluşan bir `corpus/` klasörü ve bir `corpus/metadata.tsv` içeren bir
 dizinden çalıştırın (örneğin tartışmalı makalenin `Unknown` olarak etiketlendiği
 [`examples/quickstart/`](https://github.com/fatihbozdag/bitig/tree/main/examples/quickstart)
-klasörünün bir kopyası):
+klasörünün bir kopyası). Bu örnekte `metadata.tsv`, `corpus/` klasörünün yanında durur;
+bu nedenle kopyanızda önce `cp metadata.tsv corpus/` komutunu çalıştırın.
 
 ```python
 from pathlib import Path
@@ -107,9 +111,10 @@ Depo ile birlikte çalıştırmaya hazır iki örnek gelir:
 - [`examples/federalist/`](https://github.com/fatihbozdag/bitig/tree/main/examples/federalist)
   — Mosteller & Wallace (1964) sonucunu yeniden üreten 85 makalenin tam analizi.
 
-Hızlı başlangıç çalışması, sekiz eğitim makalesinin şu PCA grafiğini yazar (50. makale
-`role: [train]` filtresiyle dışarıda tutulur ve ayrıca
-`bitig delta ... --test-filter role=test` ile atfedilir):
+Sekiz eğitim makalesinin bu PCA grafiğini, hızlı başlangıç çalışmasının sonuçlarından
+`examples/quickstart/render_figures.py` çizer; `bitig run` ise `pca/scatter.png` ve
+`pca/pca_biplot.png` dosyalarını yazar. (50. makale `role: [train]` filtresiyle dışarıda
+tutulur ve ayrıca `bitig delta ... --test-filter role=test` ile atfedilir.)
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/fatihbozdag/bitig/main/examples/quickstart/results/demo/pca/pca.png" alt="Hamilton ve Madison'ın PCA grafiği" style="max-width: 82%;">

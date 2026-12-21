@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import json
 from datetime import datetime
 from importlib import resources
 from pathlib import Path
 
+import yaml
 from jinja2 import Environment
 
 from bitig._version import __version__
@@ -39,7 +41,7 @@ def scaffold_project(
         `preprocess.language`. Defaults to English (`"en"`). The value is validated against
         the language registry to fail fast on typos.
     """
-    # Validate the language early — raises KeyError on unknown codes.
+    # Validate the language early — raises ValueError on unknown codes.
     spec = get_language(language)
 
     target = Path(target)
@@ -57,6 +59,7 @@ def scaffold_project(
     env = Environment(trim_blocks=False, lstrip_blocks=False, keep_trailing_newline=True)
     ctx: dict[str, object] = {
         "name": name,
+        "name_yaml": _yaml_str(name),
         "bitig_version": __version__,
         "created_on": datetime.now().strftime("%Y-%m-%d"),
         "language": spec.code,
@@ -67,6 +70,15 @@ def scaffold_project(
     _render(env, "README.md.j2", target / "README.md", ctx)
     _copy("gitignore.tmpl", target / ".gitignore")
     return target
+
+
+def _yaml_str(value: str) -> str:
+    """``value`` as a YAML scalar, quoted only if it would not read back as the same string."""
+    try:
+        plain = yaml.safe_load(f"name: {value}") == {"name": value}
+    except yaml.YAMLError:
+        plain = False
+    return value if plain else json.dumps(value, ensure_ascii=False)
 
 
 def _render(env: Environment, template_name: str, dest: Path, ctx: dict[str, object]) -> None:

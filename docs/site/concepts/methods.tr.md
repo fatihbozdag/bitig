@@ -49,7 +49,7 @@ Smith & Aldridge (2011). Modern stilometride standart seçim; ayar yapmadan önc
 *Şu durumda kullanmayın:* MFW listeniz zaten kısaysa (n < 100); aşağı ağırlıklandırılacak kuyruk bulunmaz.
 *Beklenen sonuç:* Burrows Delta ile aynı biçim; kuyruk MFW katkıları aksi takdirde baskın olacağında farklı sıralama.
 
-`EderDelta` (Eder 2015), n öznitelik içinde i'inci en sık olanı `(n - i) / n` ile ağırlıklandırır; sütunlar `MFWExtractor`'ın döndürdüğü gibi frekans sırasında olmalıdır. `EderSimpleDelta` ağırlıksız toplam L1 uzaklığıdır. `BurrowsDelta`'dan (ortalama L1) yalnızca sabit bir n çarpanıyla ayrılır; bu yüzden adayları Burrows ile tamamen aynı sıralar.
+`EderDelta` (Eder 2015), n öznitelik içinde i'inci en sık olanı `(n - i) / n` ile ağırlıklandırır; sütunlar `MFWExtractor`'ın döndürdüğü gibi frekans sırasında olmalıdır. Diğer öznitelik türleri bir `UserWarning` verir. `EderSimpleDelta` ağırlıksız toplam L1 uzaklığıdır. `BurrowsDelta`'dan (ortalama L1) yalnızca sabit bir n çarpanıyla ayrılır; bu yüzden adayları Burrows ile tamamen aynı sıralar.
 
 ### ArgamonLinearDelta
 `ArgamonLinearDelta()`
@@ -69,13 +69,17 @@ Argamon (2008). Gaussian üretici model altında Delta'nın olasılıksal yorumu
 
 ## Karşıtlık — Zeta
 
-Craig'in Zeta'sı (`ZetaClassic`) ve Eder'in yumuşatılmış varyantı (`ZetaEder`), bir yazar grubunun diğerine kıyasla en çok tercih ettiği sözcük dağarcığını çıkarır.
+Craig'in Zeta'sı (`ZetaClassic`) ve sayımları yumuşatılmış bir varyantı (`ZetaEder`), bir yazar grubunun diğerine kıyasla en çok tercih ettiği sözcük dağarcığını çıkarır.
 
 ```python
 from bitig.methods.zeta import ZetaClassic
 result = ZetaClassic(group_by="author", top_k=50, group_a="Hamilton", group_b="Madison").fit_transform(corpus)
 df_a, df_b = result.tables   # oranlarla birlikte en yüksek k A-tercihli / B-tercihli sözcükler
 ```
+
+Bir sözcüğün bir gruptaki oranı, o gruptaki **bütün belgelerin** ne kadarının sözcüğü içerdiğidir. bitig, Craig & Kinney'nin (2009) yaptığı gibi metinleri önce eşit boyutlu parçalara bölmez; bu nedenle uzun bir metin yalnızca uzun olduğu için daha çok sözcük içerir. Benzer uzunlukta metinler kullanın ya da metinleri yüklemeden önce eşit parçalara bölün.
+
+`group_a` ve `group_b` ya birlikte verilir ya da hiç verilmez (varsayılan: en çok belgesi olan iki grup). Bilinmeyen ya da aynı olan gruplar `ValueError` verir. Eşit puanlı sözcükler alfabetik sıralanır; `top_k` sınırına hangilerinin gireceğini de bu sıra belirler.
 
 ### ZetaClassic
 `ZetaClassic(group_by=..., top_k=..., group_a=..., group_b=...)`
@@ -87,9 +91,11 @@ df_a, df_b = result.tables   # oranlarla birlikte en yüksek k A-tercihli / B-te
 ### ZetaEder
 `ZetaEder(group_by=..., top_k=..., group_a=..., group_b=...)`
 
-*Şu durumda kullanın:* Eder (2017) yumuşatması ile Zeta istiyorsanız — grup başına belge sayımlarına 0,5 ekleyerek yumuşatır; çok nadir sözcükler sıfır sayımların baskın olmasına izin vermek yerine ortaya doğru çekilir.
+*Şu durumda kullanın:* iki grubunuzun boyutu farklıysa ve oranların yumuşatılmasını istiyorsanız: her oran `(sayım + 0.5) / (n + 1)` olur; bu, oranı 0.5'e doğru, küçük grupta daha güçlü biçimde çeker.
 *Şu durumda kullanmayın:* Burrows/Craig dönemi sonuçlarını karşılaştırma amacıyla yeniden üretiyorsanız; tarihsel eşlik için `ZetaClassic` kullanın.
-*Beklenen sonuç:* `ZetaClassic` ile aynı çıktı biçimi; kuyruklara yakın daha düzgün sıralama.
+*Beklenen sonuç:* `ZetaClassic` ile aynı çıktı biçimi. İki grup da n belge içeriyorsa her puan klasik puanın n / (n + 1) katıdır; dolayısıyla sıralama, eşit puanlı sözcüklerin kendi arasındaki sırası dışında aynıdır.
+
+Adına karşın bu, R'ın stylo paketindeki `zeta.eder` değildir; o işlev (p_A − p_B) / (p_A + p_B) hesaplar ve +1 ya da −1 puan alan sözcükleri atar. İki sözcük listesi karşılaştırılamaz.
 
 ## Boyut indirgeme
 
@@ -98,7 +104,7 @@ Tüm indirgeyiciler bir `FeatureMatrix` kabul eder ve 2 boyutlu / n boyutlu koor
 ### PCAReducer
 `PCAReducer(n_components=2)`
 
-*Şu durumda kullanın:* eksenlerin dik varyans yönleri olduğu hızlı, yorumlanabilir bir 2 veya 3 boyutlu projeksiyon istiyorsanız. "Dermemi görselleştir" soruları için varsayılan seçim.
+*Şu durumda kullanın:* eksenlerin dik varyans yönleri olduğu hızlı, yorumlanabilir bir 2 veya 3 boyutlu projeksiyon istiyorsanız. "Derlemimi görselleştir" soruları için varsayılan seçim.
 *Şu durumda kullanmayın:* yazar farklılıkları son derece doğrusal değilse; PCA'nın doğrusal eksenleri kavisli manifoldları kaçırır.
 *Beklenen sonuç:* `coordinates` (n_docs × n_components) + bileşen başına `explained_variance_ratio` + `loadings` (n_components × n_features).
 
@@ -121,7 +127,7 @@ Tüm indirgeyiciler bir `FeatureMatrix` kabul eder ve 2 boyutlu / n boyutlu koor
 
 *Şu durumda kullanın:* öznitelik vektörleri arasındaki çiftler arası (Öklid) uzaklıkları olabildiğince gerçeğe yakın korumaya çalışan bir projeksiyon istiyorsanız — dendrogram + dağılım grafiğini birlikte yorumlamak için uygundur.
 *Şu durumda kullanmayın:* büyük bir derlem (>500 belge) varsa; MDS kötü ölçeklenir.
-*Beklenen sonuç:* `coordinates` (n_docs × n_components) + `stress` (düşükse daha iyi uyum). Varsayılan metrik MDS'dir; scikit-learn ≥ 1.8 ile metrik olmayan MDS için `metric_mds=False` verin (eski `metric=True/False` bir `FutureWarning` verir).
+*Beklenen sonuç:* `coordinates` (n_docs × n_components) + `stress` (düşükse daha iyi uyum). Varsayılan metrik MDS'dir; scikit-learn ≥ 1.8 ile metrik olmayan MDS için `metric_mds=False` verin (eski mantıksal `metric=True/False` 1.8'den beri kullanımdan kaldırılmıştır ve 1.10 tarafından reddedilir).
 
 ## Kümeleme
 
@@ -156,8 +162,8 @@ Desteklenen bağlantılar: `"ward"` (varsayılan, varyansı en aza indiren), `"a
 `BootstrapConsensus(mfw_bands=[100, 200, 300], replicates=100)` (`mfw_bands` zorunludur; `replicates` varsayılanı 100'dür). Bir `Corpus` alır ve kendi MFW özniteliklerini uydurur.
 
 *Şu durumda kullanın:* dendrogram için sağlamlık kanıtı istiyorsanız — MFW öznitelik kümesini tekrar tekrar yeniden örnekleyin ve hangi kladların hayatta kaldığını görün.
-*Şu durumda kullanmayın:* hızlı tek bir görselleştirmeye ihtiyaç duyuyorsanız; bootstrap birçok Delta + kümeleme döngüsü çalıştırır ve yavaştır.
-*Beklenen sonuç:* klade destek değerleriyle Newick formatında konsensüs ağacı. Her tekrar belgeleri de alt örnekler (`subsample`, varsayılan 0.8); bu nedenle bir kladın desteği, **tüm üyelerini içeren** ağaçlar arasında o kladın klade olarak göründüğü ağaçların oranıdır. Desteği `support_threshold` değerinden (varsayılan 0.5, çoğunluk kuralı) kesinlikle büyük olan kladlar ağacı oluşturur.
+*Şu durumda kullanmayın:* hızlı tek bir görselleştirmeye ihtiyaç duyuyorsanız; bootstrap birçok öznitelik çıkarma + kümeleme döngüsü çalıştırır.
+*Beklenen sonuç:* klade destek değerleriyle Newick formatında konsensüs ağacı. Her tekrar belgeleri de alt örnekler (`subsample`, varsayılan 0.8); bu nedenle bir kladın desteği, **tüm üyelerini içeren** ağaçlar arasında o kladın klade olarak göründüğü ağaçların oranıdır. Desteği `support_threshold` değerinden (varsayılan 0.5, çoğunluk kuralı) kesinlikle büyük olan kladlar ağacı oluşturur. Her ağaç, z-puanlı MFW ve Öklid uzaklıkları üzerinde Ward bağlantısı kullanır. Boşluk, virgül, ayraç ya da benzeri karakterler içeren belge adları Newick dizgisinde tırnak içine alınır.
 
 Eder (2017) MFW bantları üzerinde önyükleme yapar; bitig ayrıca belgeleri de alt örnekler, Eder'in yöntemi bunu yapmaz.
 
@@ -172,8 +178,10 @@ Herhangi bir sklearn sınıflandırıcı (`"logreg"`, `"svm_linear"`, `"svm_rbf"
 Üç çapraz doğrulama stratejisi (`cv_kind`):
 
 - `stratified` (varsayılan) — `folds` bölmeli (varsayılan 5) StratifiedKFold; `seed` karıştırmayı denetler. Aynı yazarın belgeleri hem eğitim hem test katlarında yer alabilir; yazar tespiti için gereken de budur.
-- `loao` — `groups_from` üzerinde LeaveOneGroupOut. Hedef yazar **değilse** (ör. dönem, tür, Ana dil grubu) bunu *bir-yazar-dışarıda* olarak kullanın: belge başına yazarı `groups_from` olarak verin; böylece her test belgesi modelin hiç görmediği bir yazardan gelir ve puan yazar kimliğine dayanamaz. Yazar tespitinde (hedef = yazar) bir-yazar-dışarıda, eğitimde bulunmayan bir sınıfı dışarıda tutar; `groups_from`, `y`'nin bire bir yeniden etiketlenmesiyse `ValueError` verir.
+- `loao` — `groups_from` üzerinde LeaveOneGroupOut. Hedef yazar **değilse** (ör. dönem, tür, Ana dil grubu) bunu *bir-yazar-dışarıda* olarak kullanın: belge başına yazarı `groups_from` olarak verin; böylece her test belgesi modelin hiç görmediği bir yazardan gelir ve puan yazar kimliğine dayanamaz. Yazar tespitinde (hedef = yazar) bir-yazar-dışarıda, eğitimde bulunmayan bir sınıfı dışarıda tutar; `y`'nin her sınıfı yalnızca bir grupta geçiyorsa (yeniden etiketleme ya da yazarlar için uyruk gibi bir kabalaştırma) `ValueError` verir.
 - `leave_one_text_out` — LeaveOneOut
+
+`"hgbm"`, bölme yapabilmek için her eğitim katında en az 2 × `min_samples_leaf` (varsayılan olarak 40) belge gerektirir ve daha küçük katlarda uyarı verir.
 
 ## Bayesian
 
@@ -181,7 +189,7 @@ Herhangi bir sklearn sınıflandırıcı (`"logreg"`, `"svm_linear"`, `"svm_rbf"
 `BayesianAuthorshipAttributor()`
 
 *Şu durumda kullanın:* N aday yazar üzerinde ilkeli Dirichlet düzleştirmesiyle posteriyor olasılıkları istiyorsanız — Wallace–Mosteller Federalist yaklaşımı.
-*Şu durumda kullanmayın:* öznitelikleriniz z-puanlıysa (ham sayımlar bekler; `MFWExtractor(scale="none")` kullanın).
+*Şu durumda kullanmayın:* öznitelikleriniz ölçeklenmişse. Ham sayımlar bekler (`MFWExtractor(scale="none")`): z-puanları reddedilir, `"l1"` frekansları ise o kadar küçüktür ki önsel dağılım baskın gelir.
 *Beklenen sonuç:* `predict_proba`, belge başına adaylar üzerinde posteriyor olasılık vektörleri döndürür. `bitig[bayesian]` gerekmez — bu varyant saf NumPy'dır.
 
 ### HierarchicalGroupComparison
@@ -189,13 +197,13 @@ Herhangi bir sklearn sınıflandırıcı (`"logreg"`, `"svm_linear"`, `"svm_rbf"
 
 *Şu durumda kullanın:* iki yazar popülasyonunun stilistik bir öznitelik açısından sistematik biçimde farklılaşıp farklılaşmadığını tam yazar başına belirsizlikle sınamak istiyorsanız — PyMC değişken-kesişim modeli.
 *Şu durumda kullanmayın:* grup başına yalnızca bir yazarınız varsa (havuzlama sinyali yok) ya da hızlı bir tarama yöntemine ihtiyaç duyuyorsanız (MCMC örneklemesi yavaştır; önce frekansçı Zeta kullanın).
-*Beklenen sonuç:* `fit_transform(fm, y, groups)` belge başına yazar etiketlerini `y` ve grup etiketlerini `groups` alır ve `fm`'nin her sütunu için bir model uydurur (iki veya daha fazla grup olabilir). Öznitelik başına bir girdi içeren `{"results": [...]}` sözlüğünü döndürür: standartlaştırılmış öznitelik ölçeğinde grup ortalamalarının (`mu_group`) ve standart sapmalarının (`sigma_group`) arviz özeti ile geri dönüştürmek için ortalama ve standart sapma. `bitig[bayesian]` gerektirir.
+*Beklenen sonuç:* `fit_transform(fm, y, groups)` belge başına yazar etiketlerini `y` ve grup etiketlerini `groups` alır ve `fm`'nin her sütunu için bir model uydurur (iki veya daha fazla grup olabilir). Öznitelik başına bir girdi içeren `{"results": [...]}` sözlüğünü döndürür: standartlaştırılmış öznitelik ölçeğinde grup ortalamalarının (`mu_group`) ve standart sapmalarının (`sigma_group`) arviz özeti ile geri dönüştürmek için ortalama ve standart sapma. `divergences`, ıraksayan geçişlerin sayısıdır; varsa bir `UserWarning` verilir. NaN ya da sonsuz değerler `ValueError` verir. `bitig[bayesian]` gerektirir.
 
 ## Adli dilbilim yöntemleri
 
 `bitig.forensic` altında:
 
-*Şu durumda kullanın:* bitig'nın tek vaka doğrulamasını veya kalibrasyon katmanını kullanmak istiyorsanız — yöntem başına ayrıntılı açıklamalar için özel [Adli dilbilim araç takımı](../forensic/index.md) sayfalarına bakın.
+*Şu durumda kullanın:* bitig'in tek vaka doğrulamasını veya kalibrasyon katmanını kullanmak istiyorsanız — yöntem başına ayrıntılı açıklamalar için özel [Adli dilbilim araç takımı](../forensic/index.md) sayfalarına bakın.
 *Şu durumda kullanmayın:* kapalı bir aday kümeniz varsa ve yalnızca yazar tespiti istiyorsanız — yukarıdaki Delta varyantlarını kullanın.
 *Beklenen sonuç:* [0, 1] aralığında doğrulama puanları (olabilirlik oranı değil) ve dışarıda tutulan denemeler üzerinde uydurulmuş `CalibratedScorer` aracılığıyla kalibre edilmiş posterior'lar ile deneme başına log-OO'lar.
 

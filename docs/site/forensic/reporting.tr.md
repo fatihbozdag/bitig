@@ -28,14 +28,17 @@ build_forensic_report(
 
 `lr_summaries` içindeki değerler kalibre edilmiş olabilirlik oranları olmalıdır; örneğin vakanın kendi denemesi için `CalibratedScorer.predict_log_lr` çıktısı. Ham bir General Impostors puanı bir kazanma oranı, bir Unmasking puanı ise bir doğruluk düşüşü ölçüsüdür; hiçbiri LR değildir, bu nedenle önce [kalibrasyondan](calibration.md) geçirilmelidir. Sözel ifade, sayısal `lr` (veya `10 ** log_lr`) değerinden `bitig.forensic.verbal_scale.lr_verbal_statement` ile hesaplanır ve hiçbir zaman elle yazılmaz.
 
+`lr_summaries` içindeki her anahtar, sonuçta kayıtlı `method_name` ile aynı olmalıdır: örneğin `bitig.forensic.GeneralImpostors` için `general_impostors`, bir `bitig run` `verify` yöntemi için `general_imposters_<delta>` (`general_imposters_cosine` gibi). Hiçbir sonuçla eşleşmeyen bir anahtar `UserWarning` verir ve rapora girmez.
+
 Şablon bölümleri:
 
 1. **Test edilen hipotezler** — yalnızca `Provenance` üzerinde `hypothesis_pair`, `questioned_description` veya `known_description` doldurulmuşsa oluşturulur.
 2. **Delil zinciri** — yalnızca `acquisition_notes`, `custody_notes` veya `source_hashes` doldurulmuşsa oluşturulur.
-3. **Yöntem başına LR bloğu** — yalnızca `lr_summaries` sözlüğü geçirilmişse oluşturulur. log₁₀(LR), LR, iki yönlü sözel ifade (destek gücü ve desteklenen önerme) ve ölçeğin güç bantları gösterilir.
-4. **Yöntem başına şekiller + parametreler** (kaydedilmiş `Result` dizininden).
-5. **Kanıtsal sorumluluk reddi** — her zaman oluşturulur.
-6. **Yeniden üretilebilirlik köken bilgisi** — her zaman oluşturulur (`Provenance` kaydının tam JSON'u).
+3. **Yöntem başına LR bloğu** — yalnızca `lr_summaries` içinde yöntem için bir girdi varsa oluşturulur. log₁₀(LR) ve LR (hangisini verdiyseniz), iki yönlü sözel ifade (destek gücü ve desteklenen önerme) ve ölçeğin güç bantları gösterilir.
+4. **Yöntem başına değerler, şekiller ve parametreler** (kaydedilmiş `Result` dizininden). Şekiller HTML'ye gömülür. Uzun değerlerin yalnızca adı, `result.json` dosyasına yönlendirmeyle verilir.
+5. **Başarısız yöntemler** — yalnızca bir yöntem dizininde `error.txt` varsa oluşturulur.
+6. **Kanıtsal sorumluluk reddi** — her zaman oluşturulur.
+7. **Yeniden üretilebilirlik köken bilgisi** — her zaman oluşturulur (`Provenance` kaydının tam JSON'u).
 
 ## Delil zincirinin doldurulması
 
@@ -78,7 +81,7 @@ Adli rapor şablonu, Jinja2 otomatik kaçış (autoescape) etkin olarak oluştur
 > koşulları dışındaki popülasyonlara genelleme yapılması uygun değildir. Raporlama,
 > Avrupa Adli Bilimler Enstitüleri Ağı'nın (ENFSI 2015) önerdiği çerçeveyi izler.
 
-Özel bir şablon sağlayarak sorumluluk reddini geçersiz kılabilirsiniz; referans uygulama için yerleşik `src/bitig/report/templates/forensic_lr.html.j2` dosyasına bakın.
+Sorumluluk reddi her zaman eklenir; `build_forensic_report` bunu değiştirmek için bir seçenek sunmaz. Metin `src/bitig/report/templates/forensic_lr.html.j2` dosyasındadır.
 
 ## Sözel ölçek
 
@@ -88,7 +91,7 @@ Adli rapor şablonu, Jinja2 otomatik kaçış (autoescape) etkin olarak oluştur
 
 Sözel ölçek, pratisyenlerin İngilizce ankor terimini koruyabilmesi için her iki dilde sunulmaktadır:
 
-| \|log₁₀(LR)\| aralığı | English | Turkish |
+| \|log₁₀(LR)\| aralığı | İngilizce | Türkçe |
 |---|---|---|
 | 0 – 1 | weak support | *zayıf destek* |
 | 1 – 2 | moderate support | *ılımlı destek* |

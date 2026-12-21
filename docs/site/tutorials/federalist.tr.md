@@ -6,7 +6,7 @@ Mosteller & Wallace'ın (1964) 85 Federalist Papers üzerindeki klasik yazar tes
 ## Arka plan
 
 Federalist Papers (1787–1788), ABD Anayasası'nın onaylanması için *Publius* takma adıyla
-yayımlandı. 73 makalenin yazarlığı bilinmektedir (Hamilton, Madison, Jay); geri kalanlar ya ortak
+yayımlandı. 70 makalenin yazarlığı bilinmektedir (Hamilton, Madison, Jay); geri kalanlar ya ortak
 çalışmadır ya da Hamilton ile Madison arasında tartışmalıdır. Mosteller & Wallace (1964), sözcük
 sıklığı Bayesian çıkarımını kullanarak tartışmalı makaleleri Madison'a atadı — sonraki stilometrik
 çalışmalar bu sonucu genel olarak desteklemiştir.
@@ -15,7 +15,7 @@ Literatür genellikle 12 tartışmalı makale sayar (49–58, 62, 63). bitig ile
 makaleyi Madison olarak etiketler; bu nedenle derlemde **11 tartışmalı makale** (49–57, 62, 63) ve
 3 ortak Hamilton–Madison makalesi (18–20) bulunur.
 
-Bu öğretici, bitig'yı kullanarak çalışmanın özünü iki adımda yeniden üretir:
+Bu öğretici, bitig'i kullanarak çalışmanın özünü iki adımda yeniden üretir:
 
 1. 71 tek yazarlı makaleyi Burrows Delta, PCA, Ward dendrogramı ve Craig's Zeta ile inceleyen
    bildirimsel bir `study.yaml`. Tartışmalı makaleler bu adımın dışında tutulur: PCA'ya
@@ -46,11 +46,12 @@ Bu komut, boş bir `corpus/` ve başlangıç `study.yaml` içeren bir proje dizi
 
 Deponun [`examples/federalist/`](https://github.com/fatihbozdag/bitig/tree/main/examples/federalist)
 dizininde 85 makalenin tamamı ayrı `.txt` dosyaları olarak ve hazır bir `metadata.tsv` ile
-mevcuttur. `corpus/` ile `metadata.tsv` dosyalarını kopyalayın ya da örnekteki kendi
-`README.md` dosyasını takip ederek Project Gutenberg'den oluşturun. Her dosya yalnızca deneme
+mevcuttur. `corpus/` ile `metadata.tsv` dosyalarını kopyalayın. Her dosya yalnızca deneme
 metnini içerir ve "To the People of the State of New York" hitabıyla başlar: Project Gutenberg
 başlığı (makale numarası, başlık, gazete ve tarih, yazar imzası) çıkarılmıştır; böylece buradaki
-yazar adları özniteliklere sızamaz.
+yazar adları özniteliklere sızamaz. Beş dosyanın (No. 36, 56, 68, 70 ve 77) sonunda hâlâ `E1`
+ile işaretli kısa bir Project Gutenberg editör notu vardır; No. 68 dışında hepsi, notun
+sözünü ettiği bölümün iki farklı biçimini de içerir.
 
 `metadata.tsv`'de her makale için şu sütunlar bulunur: `filename`, `author`, `role`, `notes`.
 `role`, 71 tek yazarlı makale için `train`, 11 tartışmalı makale için `test` (`author` =
@@ -168,13 +169,16 @@ okuyun.
 
 ## 6. Şekilleri oluşturun
 
-`bitig run` yukarıda listelenen varsayılan şekilleri zaten yazar, ancak PCA dağılım grafiği yazara
-göre renklendirilmez. Örnek, PCA dağılım grafiğini yazara göre renklendirerek yeniden çizen, ayrıca
+`bitig run` yukarıda listelenen varsayılan şekilleri zaten yazar, ancak yukarıdaki `pca`
+yönteminde `group_by` olmadığı için PCA dağılım grafiği yazara göre renklendirilmez. Örnek,
+PCA dağılım grafiğini yazara göre renklendirerek yeniden çizen, ayrıca
 dendrogramı ve Zeta grafiğini üreten bir `render_figures.py` içerir:
 
 ```bash
-python examples/federalist/render_figures.py results/demo corpus/metadata.tsv
+python /path/to/bitig/examples/federalist/render_figures.py results/demo corpus/metadata.tsv
 ```
+
+`/path/to/bitig`, deponun bir klonudur.
 
 Bu komut ilgili yöntem dizinlerine `pca.png`, `ward.png` ve `zeta.png` üretir. Betik örneğin kendi
 `study.yaml` dosyası için yazıldığından şekil başlıklarında "MFW=500" yazar.
@@ -185,8 +189,8 @@ Bu komut ilgili yöntem dizinlerine `pca.png`, `ward.png` ve `zeta.png` üretir.
 bitig report results/demo --output results/demo/report.html
 ```
 
-HTML'yi tarayıcıda açın — yöntem bölümleri, gömülü şekiller ve bir köken bilgisi bölümü içeren
-tek sayfalık bir rapor elde edersiniz.
+HTML'yi tarayıcıda açın — her yöntemin sonuç değerlerini, parametrelerini ve gömülü şekillerini,
+ayrıca bir köken bilgisi bölümünü içeren tek sayfalık bir rapor elde edersiniz.
 
 ## Beklenen sonuç
 

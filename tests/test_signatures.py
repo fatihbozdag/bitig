@@ -23,7 +23,7 @@ from tests._signable import make_signable
 def _signable_case(
     tmp_path: Path, *, id: str, title: str = "t", examiner: str = "x", recipe: str = "exploration"
 ) -> Case:
-    """Create a case with a stub report so it can be signed (audit P1.5)."""
+    """Create a case in a signable state (registered evidence and a recorded run)."""
     case = Case.create(tmp_path / "cases", id=id, title=title, examiner=examiner, recipe=recipe)
     return make_signable(case)
 

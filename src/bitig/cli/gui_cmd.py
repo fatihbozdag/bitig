@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 
 console = Console()
 
@@ -18,13 +19,12 @@ def gui_command(
     ),
     width: int = typer.Option(1200, "--width", help="Native window width in pixels."),
     height: int = typer.Option(800, "--height", help="Native window height in pixels."),
-    dev: bool = typer.Option(False, "--dev", help="Enable hot reload (for GUI development)."),
 ) -> None:
-    """Launch the bitig desktop GUI. Requires the `bitig[gui]` extra."""
+    r"""Launch the bitig desktop GUI. Requires the `bitig\[gui]` extra."""
     try:
         from bitig.gui import launch
     except ImportError as exc:
-        console.print(f"[red]error:[/red] {exc}")
+        console.print(f"[red]error:[/red] {escape(str(exc))}")
         raise typer.Exit(code=1) from exc
 
     try:
@@ -34,8 +34,7 @@ def gui_command(
             native=not no_native,
             window_width=width,
             window_height=height,
-            reload=dev,
         )
     except ImportError as exc:
-        console.print(f"[red]error:[/red] {exc}")
+        console.print(f"[red]error:[/red] {escape(str(exc))}")
         raise typer.Exit(code=1) from exc

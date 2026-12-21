@@ -1,8 +1,7 @@
 """Readability indices, dispatched per-language.
 
 English uses textstat wrappers (unchanged). Non-English languages use native implementations in
-bitig.languages.readability_<code>, registered here. The per-language registry is populated in
-Phase 5; this task wires only English.
+bitig.languages.readability_<code>, registered in _INDEX_REGISTRY below.
 """
 
 from __future__ import annotations
@@ -13,7 +12,7 @@ import numpy as np
 import textstat
 
 from bitig.corpus import Corpus
-from bitig.features.base import BaseFeatureExtractor
+from bitig.features.base import BaseFeatureExtractor, _check_name_list
 from bitig.languages import get_language
 from bitig.languages.readability_de import flesch_amstad as _de_flesch_amstad
 from bitig.languages.readability_de import wiener_sachtextformel as _de_wst
@@ -78,19 +77,20 @@ class ReadabilityExtractor(BaseFeatureExtractor):
         *,
         language: str | None = None,
     ) -> None:
-        self.indices = list(indices) if indices is not None else None
+        self.indices = indices
         self.language = language
         self._resolved_indices: list[str] = []
         self._fns: list[Callable[[str], float]] = []
 
     def _fit(self, corpus: Corpus) -> None:
-        lang = self.language or corpus.language
-        spec = get_language(lang)
+        spec = get_language(self.language or corpus.language)
+        lang = spec.code
         available = _INDEX_REGISTRY.get(lang, {})
 
         if self.indices is None:
             self._resolved_indices = list(spec.readability_indices)
         else:
+            _check_name_list("indices", self.indices)
             self._resolved_indices = list(self.indices)
 
         unknown = [i for i in self._resolved_indices if i not in available]

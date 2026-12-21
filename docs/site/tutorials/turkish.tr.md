@@ -22,8 +22,10 @@ bitig info
 
 `language` satırı `tr` gösterir.
 
-Stanza (`spacy-stanza` aracılığıyla) yalnızca `bitig ingest` ve Python API'deki spaCy tabanlı
-öznitelikler için gereklidir. `bitig run` komutunun oluşturduğu öznitelikler (MFW, n-gramlar,
+Stanza (`spacy-stanza` aracılığıyla) yalnızca `bitig ingest` ve Python API'deki
+`SpacyPipeline(language="tr")` için gereklidir. POS, bağımlılık ve cümle uzunluğu çıkarıcıları
+yalnızca yerel spaCy modellerini yükler ve Stanza'yı kullanamaz. `bitig run` komutunun
+oluşturduğu öznitelikler (MFW, n-gramlar,
 işlev sözcükleri, noktalama, sözcüksel çeşitlilik, okunabilirlik) ham metin üzerinde çalışır ve
 Stanza'yı hiç yüklemez.
 
@@ -89,11 +91,12 @@ Depodaki `examples/turkish_seyfettin/` dizini, Ömer Seyfettin'in
 (1884-1920; Türkiye'de telif hakkı süresi 1991'de dolmuştur)
 [tr.wikisource.org](https://tr.wikisource.org) üzerinden `fetch_corpus.py`
 betiği ile çekilmiş 28 kısa hikayesi üzerinde uçtan uca bir çalıştırma sunar. Derlem
-çalışmayla birlikte depoya işlenmiştir; yeniden çekmeniz gerekmez:
+çalışmayla birlikte depoya işlenmiştir; yeniden çekmeniz gerekmez. Bu komutları
+deponun bir klonunun kök dizininden çalıştırın:
 
 ```bash
 bitig run examples/turkish_seyfettin/study.yaml --name seyfettin
-# isteğe bağlı: hikayeleri yeniden indirin (~30s; Wikisource'a saygılı)
+# isteğe bağlı: hikayeleri yeniden indirin (önce corpus/*.txt dosyalarını silin; var olan dosyalar korunur)
 python examples/turkish_seyfettin/fetch_corpus.py --n 30
 ```
 
@@ -125,12 +128,12 @@ examples/turkish_seyfettin/results/seyfettin/
 
 ### MFW-500 sözcüksel uzayı üzerinde PCA
 
-PC1 varyansın **%8,0**'ini, PC2 ise **%6,9**'unu açıklar. Tek bir bileşen baskın değildir:
+PC1 varyansın **%8,0**'ini, PC2 ise **%6,8**'ini açıklar. Tek bir bileşen baskın değildir:
 tek bir yazarın iç sözcüksel varyansı pek çok küçük eksene yayılır.
 
-**En büyük yüklemeler — PC1**: `o`, `akşam`, `gül`, `bana`, `karşı`, `bakıyordu`, `nihayet`, `ki`.
+**En büyük yüklemeler — PC1**: `o`, `gül`, `akşam`, `karşı`, `bana`, `bakıyordu`, `ki`, `nihayet`.
 
-**En büyük yüklemeler — PC2**: `durdu`, `idi`, `başını`, `hafif`, `değildi`, `üzerine`, `şeyler`, `tarafa`.
+**En büyük yüklemeler — PC2**: `idi`, `durdu`, `başını`, `hafif`, `değildi`, `üzerine`, `şeyler`, `tarafa`.
 
 `pca/pca_biplot.png`, en büyük 15 yükleme vektörünü aynı 2-B izdüşüm üzerine bindirir.
 
@@ -140,14 +143,15 @@ Dendrogramı (`ward/dendrogram.png`) dört düz kümede kesmek şunu verir:
 
 | Küme | n  | Üyeler | Hikaye uzunluğu (belirteç) |
 |-----:|---:|---|---|
-| 0    | 17 | `and`, `antiseptik`, `elma`, `kasag`, … | medyan 1 152 (326–3 115) |
-| 1    |  9 | `aleko`, `bomba`, `ferman`, `forsa`, … | medyan 2 418 (1 096–4 455) |
+| 0    |  2 | `antiseptik`, `bir_kay_s_n_tesiri` | medyan 595 (551–639) |
+| 1    | 24 | `aleko`, `and`, `ask_dalgas`, `ask_ve_ayak_parmaklar`, … | medyan 1 794 (326–4 455) |
 | 2    |  1 | `keramet` | 508 |
 | 3    |  1 | `hediye` | 454 |
 
-Hikaye uzunluğu kümelerle örtüşür: iki tekil küme, derlemin en kısa ikinci ve üçüncü
-hikayeleridir; 1. küme ise uzun hikayeleri toplar. Kısa metinlerde z-skorlu MFW sayımları
-gürültülenir, dolayısıyla kısa hikayeler konudan bağımsız olarak ana buluttan uzaklaşır. Bu
+Hikaye uzunluğu kümelerle kısmen örtüşür: ana kümenin dışında kalan dört hikayenin tümü en
+kısa altı hikaye arasındadır (tekil kümeler en kısa ikinci ve üçüncü, iki hikayelik küme en
+kısa beşinci ve altıncı hikayelerdir); ancak en kısa hikayenin kendisi ana kümede kalır. Kısa metinlerde z-skorlu MFW sayımları
+gürültülenir, dolayısıyla kısa hikayeler konudan bağımsız olarak ana buluttan uzaklaşma eğilimindedir. Bu
 yöntem hatası değil — küçük *N* için MFW kestirim varyansının doğal sonucudur:
 
 > Türkçe kısa düzyazıda stilometri yapıyorsanız, alt küme yapısından
@@ -190,9 +194,10 @@ noktasını kabul eder (örn. `stefan-it/bert5urk`). Bu, `bitig[embeddings]` eki
 ## Türkçe'ye özgü notlar
 
 - **Morfoloji.** Türkçe eklemeli bir dildir; `evlerinizden` gibi bir belirteç `ev+ler+iniz+den`
-  biçimlerini tek formda bir araya getirir. Stanza'nın BOUN modeli bu biçimleri doğru şekilde
-  lemmatize eder ve etiketler; bu durum POS n-gram ve bağımlılık tabanlı öznitelikler için
-  önemlidir. Stilometrik çözümleme açısından bu morfolojik zenginlik, sözcük düzeyi MFW listelerini
+  biçimlerini tek formda bir araya getirir. Stanza'nın varsayılan Türkçe modeli bu tür
+  biçimler için lemma ve etiket verir. Onu `SpacyPipeline(language="tr")` ile kullanın; bitig'in
+  kendi öznitelik çıkarıcıları bu lemma ve etiketleri okumaz. Stilometrik çözümleme açısından
+  bu morfolojik zenginlik, sözcük düzeyi MFW listelerini
   doğrudan Türkçe'ye uygulamak yerine lemma tabanlı ya da kök tabanlı öznitelikleri
   tercih etmeyi gerektirebilir.
 - **Hece sayımı.** Hem Ateşman hem de Bezirci-Yılmaz, Türkçe yazıma özel bir sesli harf sayacı
@@ -205,7 +210,8 @@ noktasını kabul eder (örn. `stefan-it/bert5urk`). Bu, `bitig[embeddings]` eki
 - **`ModuleNotFoundError: No module named 'spacy_stanza'`** — şunu çalıştırın:
   `uv pip install 'bitig[turkish]'`.
 - **`FileNotFoundError: ... stanza_resources/tr/default.zip`** — şunu çalıştırın:
-  `python -c "import stanza; stanza.download('tr')"`. Model yaklaşık 600 MB'tır.
+  `python -c "import stanza; stanza.download('tr')"`. Model yaklaşık
+  340 MB indirme gerektirir ve diskte yaklaşık 700 MB yer kaplar.
 - **MPS'de çok yavaş ilk aktarım.** Stanza'nın Türkçe modeli henüz Apple Silicon MPS'i
   desteklememektedir. İlk çalıştırmada CPU ayrıştırma hızları beklenir; sonraki çalıştırmalar
   önbellek isabetleridir.

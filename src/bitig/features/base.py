@@ -32,6 +32,26 @@ def _ensure_corpus(obj: Corpus | list) -> Corpus:
     raise TypeError(f"expected Corpus or list[Document]; got {type(obj).__name__}")
 
 
+def _check_choice(name: str, value: Any, allowed: tuple[str, ...]) -> None:
+    """Raise ValueError unless ``value`` is one of ``allowed``.
+
+    Called from `_fit`, not `__init__`: sklearn estimators store parameters unchecked so that
+    `clone` and `set_params` work.
+    """
+    if value not in allowed:
+        raise ValueError(f"{name} must be one of {list(allowed)}; got {value!r}")
+
+
+def _check_name_list(name: str, value: Any) -> None:
+    """Raise TypeError unless ``value`` is a list or tuple.
+
+    Parameters are stored as given so that `clone` works; a set or generator would then fail
+    later, or be used up by the first pass over it.
+    """
+    if not isinstance(value, list | tuple):
+        raise TypeError(f"{name} must be a list or tuple of names; got {type(value).__name__}")
+
+
 @dataclass
 class FeatureMatrix:
     X: np.ndarray
@@ -104,7 +124,9 @@ class BaseFeatureExtractor(BaseEstimator, TransformerMixin):
         """Return (X, feature_names) for the given corpus."""
 
     def fit(self, corpus: Corpus | list, y: Any = None) -> BaseFeatureExtractor:
-        self._fit(_ensure_corpus(corpus))
+        corpus = _ensure_corpus(corpus)
+        self._fit(corpus)
+        self._training_corpus_hash = corpus.hash()
         return self
 
     def transform(self, corpus: Corpus | list) -> FeatureMatrix:
@@ -130,5 +152,26 @@ class BaseFeatureExtractor(BaseEstimator, TransformerMixin):
             "config": self.get_params(),
             "corpus_hash": corpus.hash(),
             "feature_type": self.feature_type,
+            # The same config fitted on different texts yields a different vocabulary and
+            # different scaling statistics, so the hash binds the training corpus and the
+            # fitted vocabulary, not only the corpus being transformed.
+            "training_corpus_hash": getattr(self, "_training_corpus_hash", None),
+            "fitted_state": self._fitted_state(),
         }
         return hash_mapping(payload)
+
+    # Vocabularies and word lists only: scaling statistics follow from config + training
+    # corpus (already bound) and would make the hash sensitive to float rounding across CPUs.
+    _FITTED_ATTRS = ("_vocabulary", "_words", "_resolved_indices")
+
+    def _fitted_state(self) -> dict[str, Any]:
+        state: dict[str, Any] = {}
+        for name in self._FITTED_ATTRS:
+            value = getattr(self, name, None)
+            if value is not None:
+                state[name] = value.tolist() if isinstance(value, np.ndarray) else list(value)
+        vectorizer = getattr(self, "_vectorizer", None)
+        vocabulary = getattr(vectorizer, "vocabulary_", None)
+        if vocabulary is not None:
+            state["vectorizer_vocabulary"] = sorted((k, int(v)) for k, v in vocabulary.items())
+        return state

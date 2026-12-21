@@ -20,6 +20,7 @@ Seidman, S. (2013). Authorship verification using the impostors method. CLEF 201
 
 from __future__ import annotations
 
+import warnings
 from typing import Literal
 
 import numpy as np
@@ -142,6 +143,7 @@ class GeneralImpostors:
         use a single ``fit_transform`` on the pooled corpus and then slice by document id.
         """
         self._validate_inputs(questioned, known, impostors)
+        self._warn_if_self_comparison(questioned, known=known, impostors=impostors)
 
         q = questioned.X[0]
         k = known.X
@@ -214,6 +216,20 @@ class GeneralImpostors:
             raise ValueError("questioned and known must share the same feature_names")
         if questioned.feature_names != impostors.feature_names:
             raise ValueError("questioned and impostors must share the same feature_names")
+        for name, fm in (
+            ("questioned", questioned),
+            ("known", known),
+            ("impostors", impostors),
+        ):
+            # A NaN similarity loses every comparison and would count as evidence
+            # against same authorship.
+            bad = ~np.isfinite(fm.X).all(axis=0)
+            if bad.any():
+                names = [fm.feature_names[j] for j in np.flatnonzero(bad)]
+                raise ValueError(
+                    f"{name} contains non-finite values in {len(names)} feature(s), e.g. "
+                    f"{names[:5]}; drop those features or use longer texts"
+                )
         if self.similarity == "minmax":
             for name, fm in (
                 ("questioned", questioned),
@@ -225,6 +241,23 @@ class GeneralImpostors:
                         f"{name} contains negative values; similarity='minmax' requires "
                         "non-negative features (e.g., relative frequencies, not z-scores)"
                     )
+
+    @staticmethod
+    def _warn_if_self_comparison(
+        questioned: FeatureMatrix, *, known: FeatureMatrix, impostors: FeatureMatrix
+    ) -> None:
+        # Rows are compared rather than document ids, because file stems can coincide.
+        for name, fm in (("known", known), ("impostors", impostors)):
+            same = np.flatnonzero((questioned.X[0] == fm.X).all(axis=1))
+            if same.size:
+                warnings.warn(
+                    f"{name} document(s) {[fm.document_ids[i] for i in same]} have the same "
+                    f"feature vector as the questioned document "
+                    f"{questioned.document_ids[0]!r}; if they are the same text, the score "
+                    "is meaningless",
+                    UserWarning,
+                    stacklevel=3,
+                )
 
     def _similarity_to_candidate(self, q: np.ndarray, k: np.ndarray) -> float:
         if self.aggregate == "centroid":

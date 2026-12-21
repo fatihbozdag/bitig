@@ -18,7 +18,7 @@ başlayın](choosing.md).**
 
 ## Dört katman
 
-bitig dört katman etrafında düzenlenmiştir; her katmanın birincil bir dönüş türü vardır. Bu dört türü anlamak, bitig'nın yapabildiği her şeyi oluşturmanıza olanak tanır:
+bitig dört katman etrafında düzenlenmiştir; her katmanın birincil bir dönüş türü vardır. Bu dört türü anlamak, bitig'in yapabildiği her şeyi oluşturmanıza olanak tanır:
 
 | Katman | Tür | Amaç |
 |---|---|---|
@@ -50,13 +50,14 @@ Her ok, verinin diske düzgünce serileştirildiği bir sınırı temsil eder:
 
 ## Her yerde köken bilgisi
 
-Her `Result`, şunları içeren bir `Provenance` kaydı taşır:
+`bitig run` ile yazılan her `Result`, şunları içeren bir `Provenance` kaydı taşır:
 
 - bitig sürümü, Python sürümü, spaCy sürümü ve modeli (`bitig run` hiçbir ayrıştırma
   yapmadığı için `"none (no spaCy parsing in this run)"` kaydeder)
 - sonucu biçimlendiren kütüphanelerin sürümleri ve varsa NLTK cmudict dosyasının sağlama özeti
 - derlem özeti (her metni kimliğine ve üstverisine bağlar) ve onu üreten özetleme şeması
-- öznitelik özeti (çıkarıcı, yapılandırma + derlem özeti)
+- öznitelik kullanan yöntemler için öznitelik özeti (çıkarıcı, yapılandırma, dönüştürülen derlemin özeti ile eğitim derlemi ve
+  öğrenilen sözcük dağarcığı)
 - çalıştırmada kullanılan seed değeri
 - zaman damgası
 - çözümlenmiş `study.yaml` yapılandırması

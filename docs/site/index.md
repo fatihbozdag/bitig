@@ -26,7 +26,7 @@ The name is the Old Turkic word for *writing* or *inscription*, the kind cut int
 </p>
 
 Feature extractors, the Delta classifiers and the Bayesian attributor are scikit-learn
-estimators. Every `Result` carries its provenance (corpus hash, feature hash, seed, library
+estimators. Every `Result` written by `bitig run` carries its provenance (corpus hash, feature hash, seed, library
 versions, timestamp, resolved config), so a study written as a `study.yaml` re-runs to the
 same values given the same seed and library versions
 (see [Results & provenance](concepts/results.md)).
@@ -77,16 +77,16 @@ same values given the same seed and library versions
 | **Features** | most frequent words, character / word / POS n-grams, dependency bigrams, function words, punctuation, sentence length, readability (6 English indices plus native Turkish, German, Spanish and French formulas), 8 lexical-diversity indices, sentence and contextual embeddings |
 | **Methods** | Burrows, Eder, Eder Simple, Argamon, Cosine and Quadratic Delta; Zeta (classic, Eder); PCA, MDS, t-SNE, UMAP; Ward, k-means, HDBSCAN; bootstrap consensus trees; sklearn classifiers with stylometry-aware cross-validation (stratified, leave-one-author-out, leave-one-text-out); Bayesian Wallace–Mosteller and hierarchical group comparison |
 | **Forensic** | General Impostors and Unmasking verification; Sapkota character n-gram categories and Stamatatos text distortion for topic robustness; Platt / isotonic calibration to log-LRs; C_llr, AUC, c@1, F0.5u (PAN definitions), ECE, Brier, Tippett data; LR-framed HTML report with the two-sided verbal scale of Nordgaard et al. (2012), as adopted by ENFSI (2015); a case workflow with custody hashing and sealed reports ([Forensic Lab](forensic/case-workflow.md)) |
-| **Languages** | English, Turkish, German, Spanish, French: per-language function words, readability and embedding defaults; Turkish parsing through Stanza (BOUN treebank) |
+| **Languages** | English, Turkish, German, Spanish, French: per-language function words, readability and embedding defaults; Turkish parsing through Stanza (IMST treebank) |
 | **Output** | `result.json` + Parquet tables + figures per method; HTML / Markdown reports; PDF export of case reports (`bitig[reports]`) |
 
 The documentation is in English and Turkish (`/tr/`).
 
 ## Status
 
-The latest release on PyPI is **0.3.1** (`pip install bitig`). `main` carries unreleased
-changes, several of which change results or behaviour (case seals, General Impostors
-defaults, calibration, PAN metrics, feature scaling).
+The latest release on PyPI is **0.3.2** (`pip install bitig`). Several of its changes alter
+results or behaviour relative to 0.3.1 (case seals, General Impostors defaults, calibration,
+PAN metrics, feature scaling);
 [`CHANGELOG.md`](https://github.com/fatihbozdag/bitig/blob/main/CHANGELOG.md) lists them,
 marked **[results]** and **[breaking]**.
 

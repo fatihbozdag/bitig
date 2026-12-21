@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import re
 from importlib import resources
-from typing import Literal
+from typing import Literal, get_args
 
 import numpy as np
 
 from bitig.corpus import Corpus
-from bitig.features.base import BaseFeatureExtractor
+from bitig.features.base import BaseFeatureExtractor, _check_choice
 from bitig.languages import LANGUAGES
+from bitig.plumbing.textnorm import fold_lower
 
 Scale = Literal["none", "zscore", "l1", "l2"]
 
@@ -27,7 +28,7 @@ def _tokens(text: str, index: dict[str, int]) -> list[str]:
     listed function word, plus ``homme``; ``don't`` stays one token.
     """
     out: list[str] = []
-    for raw in _WORD_RE.findall(text.lower().replace(_RSQUO, "'")):
+    for raw in _WORD_RE.findall(fold_lower(text).replace(_RSQUO, "'")):
         if raw in index or "'" not in raw:
             out.append(raw)
             continue
@@ -42,11 +43,12 @@ def _tokens(text: str, index: dict[str, int]) -> list[str]:
 
 
 def _load_bundled_list(language: str) -> list[str]:
-    """Load resources/languages/<lang>/function_words.txt.
+    """Load resources/languages/<lang>/function_words.txt (`language` is case-insensitive).
 
     Raises FileNotFoundError with a helpful message listing supported languages if no list is
     bundled for `language`.
     """
+    language = language.lower()
     pkg = f"bitig.resources.languages.{language}"
     try:
         path = resources.files(pkg) / "function_words.txt"
@@ -87,8 +89,9 @@ class FunctionWordExtractor(BaseFeatureExtractor):
         self._column_stds: np.ndarray | None = None
 
     def _fit(self, corpus: Corpus) -> None:
+        _check_choice("scale", self.scale, get_args(Scale))
         if self.wordlist is not None:
-            self._words = [w.lower().replace(_RSQUO, "'") for w in self.wordlist]
+            self._words = [fold_lower(w).replace(_RSQUO, "'") for w in self.wordlist]
         else:
             lang = self.language or corpus.language
             self._words = _load_bundled_list(lang)
@@ -103,7 +106,7 @@ class FunctionWordExtractor(BaseFeatureExtractor):
 
     def _counts(self, corpus: Corpus) -> tuple[np.ndarray, np.ndarray]:
         """(function-word counts, total word tokens) per document."""
-        index = {w: i for i, w in enumerate(self._words)}
+        index = {fold_lower(w): i for i, w in enumerate(self._words)}
         X = np.zeros((len(corpus), len(self._words)), dtype=float)  # noqa: N806
         lengths = np.zeros(len(corpus), dtype=float)
         for row, doc in enumerate(corpus.documents):

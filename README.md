@@ -1,14 +1,14 @@
 <p align="center">
-  <img src="docs/assets/bitig-banner.svg" alt="bitig — computational stylometry" width="100%">
+  <img src="https://raw.githubusercontent.com/fatihbozdag/bitig/main/docs/site/assets/bitig-banner.svg" alt="bitig — computational stylometry" width="100%">
 </p>
 
 <p align="center">
   <a href="https://pypi.org/project/bitig/"><img alt="PyPI" src="https://img.shields.io/pypi/v/bitig?style=flat-square&color=0F1A2B"></a>
-  <a href="pyproject.toml"><img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-0F1A2B?style=flat-square"></a>
+  <a href="https://github.com/fatihbozdag/bitig/blob/main/pyproject.toml"><img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-0F1A2B?style=flat-square"></a>
   <a href="https://github.com/fatihbozdag/bitig/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/fatihbozdag/bitig/actions/workflows/ci.yml/badge.svg"></a>
   <a href="https://fatihbozdag.github.io/bitig/"><img alt="docs" src="https://img.shields.io/badge/docs-mkdocs%20material-0F1A2B?style=flat-square"></a>
   <img alt="languages" src="https://img.shields.io/badge/languages-EN%20%7C%20TR%20%7C%20DE%20%7C%20ES%20%7C%20FR-0F1A2B?style=flat-square">
-  <a href="LICENSE"><img alt="BSD-3-Clause" src="https://img.shields.io/badge/license-BSD--3--Clause-0F1A2B?style=flat-square"></a>
+  <a href="https://github.com/fatihbozdag/bitig/blob/main/LICENSE"><img alt="BSD-3-Clause" src="https://img.shields.io/badge/license-BSD--3--Clause-0F1A2B?style=flat-square"></a>
 </p>
 
 ---
@@ -24,7 +24,7 @@ The name is the Old Turkic word for *writing* or *inscription*, the kind cut int
 8th-century Orkhon stelae.
 
 <p align="center">
-  <img src="docs/assets/bitig-architecture.svg" alt="bitig architecture: corpus → features → methods → forensic → output" width="100%">
+  <img src="https://raw.githubusercontent.com/fatihbozdag/bitig/main/docs/site/assets/bitig-architecture.svg" alt="bitig architecture: corpus → features → methods → forensic → output" width="100%">
 </p>
 
 ## Install
@@ -37,17 +37,22 @@ pip install bitig            # or: uv pip install bitig
 parse-based features (POS n-grams, dependency bigrams):
 
 ```bash
+pip install "torch<2.16"     # uv: uv pip install "torch<2.16"
 python -m spacy download en_core_web_trf
 ```
+
+spaCy's `*_trf` models use curated-transformers 0.1.x, which needs `torch.jit.script`, removed
+in torch 2.16. The small model `en_core_web_sm` needs no torch; select it with
+`bitig ingest --spacy-model en_core_web_sm` or `spacy_model=` in Python.
 
 Optional extras:
 
 | Extra | Adds |
 |---|---|
 | `bitig[cluster]` | UMAP and HDBSCAN |
-| `bitig[bayesian]` | PyMC + arviz (Wallace–Mosteller, hierarchical group comparison) |
+| `bitig[bayesian]` | PyMC + arviz for hierarchical group comparison (the Wallace–Mosteller attributor needs no extra) |
 | `bitig[embeddings]` | sentence-transformers and contextual BERT embeddings |
-| `bitig[viz]` | plotly, kaleido, ete3 |
+| `bitig[viz]` | plotly, kaleido |
 | `bitig[interactive]` | plotly only, for interactive figures |
 | `bitig[reports]` | WeasyPrint for PDF export |
 | `bitig[gui]` | NiceGUI + pywebview for `bitig gui` |
@@ -90,9 +95,9 @@ print(delta.predict(fm.X[~known]))
 
 Two worked examples ship with the repository:
 
-- [`examples/quickstart/`](examples/quickstart/): nine Federalist Papers, step by step,
+- [`examples/quickstart/`](https://github.com/fatihbozdag/bitig/tree/main/examples/quickstart): nine Federalist Papers, step by step,
   attributing the disputed No. 50.
-- [`examples/federalist/`](examples/federalist/): all 85 papers, following Mosteller &
+- [`examples/federalist/`](https://github.com/fatihbozdag/bitig/tree/main/examples/federalist): all 85 papers, following Mosteller &
   Wallace (1964). The texts are essay bodies only; headers and author bylines are stripped.
 
 ## What's included
@@ -103,7 +108,7 @@ Two worked examples ship with the repository:
 | **Features** | most frequent words, character / word / POS n-grams, dependency bigrams, function words, punctuation, sentence length, readability (6 English indices plus native Turkish, German, Spanish and French formulas), 8 lexical-diversity indices, sentence and contextual embeddings |
 | **Methods** | Burrows, Eder, Eder Simple, Argamon, Cosine and Quadratic Delta; Zeta (classic, Eder); PCA, MDS, t-SNE, UMAP; Ward, k-means, HDBSCAN; bootstrap consensus trees; sklearn classifiers with stylometry-aware cross-validation (stratified, leave-one-author-out, leave-one-text-out); Bayesian Wallace–Mosteller and hierarchical group comparison |
 | **Forensic** | General Impostors and Unmasking verification; Sapkota character n-gram categories and Stamatatos text distortion for topic robustness; Platt / isotonic calibration to log-LRs; C_llr, AUC, c@1, F0.5u (PAN definitions), ECE, Brier, Tippett data; LR-framed HTML report with the two-sided verbal scale of Nordgaard et al. (2012), as adopted by ENFSI (2015) |
-| **Languages** | English, Turkish, German, Spanish, French: per-language function words, readability and embedding defaults; Turkish parsing through Stanza (BOUN treebank) |
+| **Languages** | English, Turkish, German, Spanish, French: per-language function words, readability and embedding defaults; Turkish parsing through Stanza (IMST treebank) |
 | **Output** | `result.json` + Parquet tables + figures per method; HTML / Markdown reports; PDF export of case reports (`bitig[reports]`) |
 
 ## Forensic toolkit
@@ -165,7 +170,7 @@ Evidence, Method, Run, Findings and Report. The GUI can seal a case only with th
 plugin; use the CLI for HMAC seals.
 
 <p align="center">
-  <img src="examples/quickstart/results/demo/pca/pca.png" alt="PCA of four Hamilton and four Madison Federalist papers on 200 most frequent words" width="70%">
+  <img src="https://raw.githubusercontent.com/fatihbozdag/bitig/main/examples/quickstart/results/demo/pca/pca.png" alt="PCA of four Hamilton and four Madison Federalist papers on 200 most frequent words" width="70%">
 </p>
 <p align="center"><sub>PCA of the eight training papers in the quickstart. With this few essays the two authors do not separate cleanly; the attribution of No. 50 comes from Burrows Delta.</sub></p>
 
@@ -181,15 +186,14 @@ plugin; use the CLI for HMAC seals.
 
 ## Status
 
-The latest release on PyPI is **0.3.1**. `main` carries unreleased changes, several of
-which change results or behaviour (case seals, General Impostors defaults, calibration,
-PAN metrics, feature scaling). [`CHANGELOG.md`](CHANGELOG.md) lists them, marked
-**[results]** and **[breaking]**.
+The latest release on PyPI is **0.3.2**. Several of its changes alter results or behaviour
+relative to 0.3.1 (case seals, General Impostors defaults, calibration, PAN metrics, feature
+scaling); [`CHANGELOG.md`](https://github.com/fatihbozdag/bitig/blob/main/CHANGELOG.md) lists them, marked **[results]** and **[breaking]**.
 
 ## License and citation
 
-BSD-3-Clause; see [`LICENSE`](LICENSE). If you use bitig in published work, please cite it:
-see [`CITATION.cff`](CITATION.cff).
+BSD-3-Clause; see [`LICENSE`](https://github.com/fatihbozdag/bitig/blob/main/LICENSE). If you use bitig in published work, please cite it:
+see [`CITATION.cff`](https://github.com/fatihbozdag/bitig/blob/main/CITATION.cff).
 
 ## References
 

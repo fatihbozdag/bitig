@@ -6,6 +6,7 @@ from pathlib import Path
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 from rich.prompt import IntPrompt, Prompt
 
 from bitig.io import load_corpus
@@ -23,7 +24,7 @@ def shell_command(
     if corpus_path is None:
         corpus_path_str = Prompt.ask("Corpus path")
         corpus_path = Path(corpus_path_str)
-    console.print(f"[green]Corpus:[/green] {corpus_path}")
+    console.print(f"[green]Corpus:[/green] {escape(str(corpus_path))}")
 
     corpus = load_corpus(corpus_path, metadata=metadata)
     console.print(f"[green]Loaded {len(corpus)} documents[/green]")
@@ -44,7 +45,7 @@ def shell_command(
     if choice == 1:
         console.print(f"Documents: {len(corpus)}")
         meta_keys: set[str] = set().union(*(d.metadata.keys() for d in corpus.documents))
-        console.print(f"Metadata fields: {sorted(meta_keys)}")
+        console.print(f"Metadata fields: {escape(str(sorted(meta_keys)))}")
     elif choice == len(menu):
         console.print("[dim]bye[/dim]")
     else:

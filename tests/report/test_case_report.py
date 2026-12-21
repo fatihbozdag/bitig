@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -91,7 +92,11 @@ def test_forensic_report_renders_lr_and_verbal_rung(tmp_path: Path) -> None:
     # Headline LR + verbal scale rung
     assert "LR" in html
     assert "250" in html
-    assert "strong support" in html  # LR=250 → strong (100-1000)
+    # LR=250 lies in the 100-1000 band. The ladder prints every rung for any LR, so
+    # check the full statement and the highlighted rung.
+    assert "moderately strong support for the prosecution proposition" in html
+    active = [line for line in html.splitlines() if '<li class="active">' in line]
+    assert len(active) == 1 and "moderately strong support" in active[0]
     # Hypotheses block
     assert "prosecution" in html
     assert "defence" in html
@@ -330,21 +335,14 @@ def test_pdf_export_writes_pdf_with_embedded_figure(tmp_path: Path) -> None:
 def test_pdf_export_error_when_weasyprint_missing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Simulate a missing WeasyPrint by patching the import inside the renderer.
+    """A None entry in sys.modules makes the real renderer's import fail.
 
     Avoids depending on the test environment's package set.
     """
-    import bitig.report.case_report as cr
-
-    def _raise_export(*_args, **_kwargs):
-        raise ReportRendererError(
-            "PDF export requires WeasyPrint. Install with: uv pip install 'bitig[reports]'"
-        )
-
-    monkeypatch.setattr(cr, "_export_pdf", _raise_export)
+    monkeypatch.setitem(sys.modules, "weasyprint", None)
 
     case = _seed_case(tmp_path, recipe="imposters_lr", mode_label="pdf-fail")
     _attach_run(case, method_name="verify", values={"lr": 5.0})
 
-    with pytest.raises(ReportRendererError, match="WeasyPrint"):
+    with pytest.raises(ReportRendererError, match="PDF export requires WeasyPrint"):
         build_case_report(case, format="pdf")

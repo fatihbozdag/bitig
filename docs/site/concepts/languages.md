@@ -2,14 +2,14 @@
 
 bitig ships with first-class support for five languages: **English**, **Turkish**, **German**,
 **Spanish**, and **French**. Each language has bundled function-word lists, native readability
-formulas, and tested end-to-end pipelines.
+formulas, and unit-tested language resources (Turkish also has an end-to-end parsing test).
 
 ## Supported languages
 
 | Code | Name    | Backend         | Default model            | Readability                             |
 |------|---------|-----------------|--------------------------|------------------------------------------|
 | en   | English | native spaCy    | `en_core_web_trf`        | Flesch, Flesch-Kincaid, Gunning Fog, Coleman-Liau, ARI, SMOG |
-| tr   | Turkish | `spacy-stanza`  | Stanza `tr` (BOUN)       | Ateşman, Bezirci-Yılmaz                  |
+| tr   | Turkish | `spacy-stanza`  | Stanza `tr` (IMST)       | Ateşman, Bezirci-Yılmaz                  |
 | de   | German  | native spaCy    | `de_dep_news_trf`        | Flesch-Amstad, Wiener Sachtextformel     |
 | es   | Spanish | native spaCy    | `es_dep_news_trf`        | Fernández-Huerta, Szigriszt-Pazos        |
 | fr   | French  | native spaCy    | `fr_dep_news_trf`        | Kandel-Moles, LIX                        |
@@ -41,12 +41,10 @@ against the registry; typos fail before any parsing happens.
 # study.yaml
 preprocess:
   language: tr
-  spacy:
-    # model and backend are auto-resolved from `language`.
-    # Override only if you know what you are doing:
-    # model: my-custom-model
-    # backend: spacy
 ```
+
+`preprocess.spacy` (model, backend, device, exclude) is accepted but not used yet, because
+`bitig run` parses nothing; see the [study.yaml schema](../reference/config.md#preprocess).
 
 From the CLI, pass `--language` to `bitig init` or `bitig ingest`:
 
@@ -54,6 +52,12 @@ From the CLI, pass `--language` to `bitig init` or `bitig ingest`:
 bitig init mystudy --language tr
 bitig ingest corpus/ --language tr --metadata corpus/metadata.tsv
 ```
+
+`bitig ingest` loads the language's default model and backend from the table above unless you
+pass `--spacy-model`, which is always loaded by spaCy. The Python extractors that parse
+(`PosNgramExtractor`, `DependencyBigramExtractor`, `SentenceLengthExtractor`) do not follow the
+corpus language: they load `en_core_web_trf` unless you pass another spaCy model as
+`spacy_model=`.
 
 `bitig info` prints the configured language when a `study.yaml` sits in the current
 directory, so you can sanity-check the active pipeline at a glance.
@@ -63,26 +67,35 @@ directory, so you can sanity-check the active pipeline at a glance.
 Turkish is the one language that does not currently ship as a native spaCy pipeline. bitig
 routes it through [Stanza](https://stanfordnlp.github.io/stanza/) via
 [`spacy-stanza`](https://github.com/explosion/spacy-stanza), which still returns native spaCy
-`Doc` objects — everything downstream behaves identically.
+`Doc` objects.
 
 ```bash
 uv pip install 'bitig[turkish]'
 python -c "import stanza; stanza.download('tr')"
 ```
 
-The Stanza Turkish model (about 600 MB) is downloaded on first use. After that,
-`bitig ingest --language tr` works identically to the English path.
+The Stanza Turkish model is about 340 MB to download and takes about 700 MB on disk. After that,
+two routes use Stanza: `bitig ingest --language tr`, which caches the parses, and
+`SpacyPipeline(language="tr")` in Python, which returns them. The POS, dependency and
+sentence-length extractors cannot use Stanza, so they are not available for Turkish without a
+native spaCy model.
 
 ## Function words
 
 Per-language function-word lists live under
 `src/bitig/resources/languages/<code>/function_words.txt`. The non-English lists were derived
 from Universal Dependencies closed-class tokens (ADP / CCONJ / DET / PRON / SCONJ / PART /
-AUX), filtered to the most frequent forms. Regenerate them with:
+AUX), filtered to the most frequent forms. To regenerate a list, download the UD treebank first,
+then run:
 
 ```bash
-python scripts/regenerate_function_words.py
+python scripts/regenerate_function_words.py --lang tr \
+    --treebank path/to/UD_Turkish-BOUN \
+    --out src/bitig/resources/languages/tr/function_words.txt
 ```
+
+The script exits with an error if the treebank folder holds no `.conllu` files or no closed-class
+tokens.
 
 ## Readability formulas
 
@@ -107,7 +120,7 @@ the defaults are Flesch, Flesch-Kincaid and Gunning Fog.
 
 1. Add a `LanguageSpec` entry to `bitig.languages.registry.REGISTRY`.
 2. Create `src/bitig/resources/languages/<code>/function_words.txt` (run
-   `scripts/regenerate_function_words.py` after extending the UD corpus list).
+   `scripts/regenerate_function_words.py` on a downloaded UD treebank for the language).
 3. If native readability formulas exist for the language, write them in
    `bitig.languages.readability_<code>` and register them in
    `bitig.features.readability._INDEX_REGISTRY`.

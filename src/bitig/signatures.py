@@ -1,8 +1,8 @@
 """Signature plugin point for ``Case.mark_signed`` (spec §6 last paragraph).
 
 Sign & lock in bitig is a chain-of-custody anchor: it freezes the Case,
-writes ``report/signed.json`` with the canonical state hash, and stamps
-the PDF footer. On its own (the default Null plugin) that is NOT
+writes ``report/signed.json`` with the canonical state hash, and the
+frozen report shows that hash under its title. On its own (the default Null plugin) that is NOT
 tamper-evident: anyone with write access can edit the case and recompute
 every hash. Tamper-evidence needs a keyed signature plugin (HMAC) and a
 verifier who holds the key.
@@ -94,6 +94,7 @@ class HmacSignaturePlugin:
         {
           "signature": {
             "algorithm": "HMAC-SHA256",
+            "scheme": 2,
             "key_fingerprint": "<sha256(key)[:16]>",
             "value": "<hex digest>"
           }
@@ -150,7 +151,8 @@ def _hmac_message(payload: SignaturePayload, *, scheme: int) -> bytes:
         str(payload.get("report_html_hash") or ""),
         str(payload.get("signed_at", "")),
     ]
-    return "\n".join(parts).encode("utf-8")
+    # surrogatepass: a tampered field must fail the comparison, not raise.
+    return "\n".join(parts).encode("utf-8", "surrogatepass")
 
 
 # ---------------------------------------------------------------------------
@@ -200,11 +202,13 @@ def verify_hmac_signature(signed_payload: SignaturePayload, *, key: bytes | str)
         key = key.encode("utf-8")
     try:
         scheme = int(sig.get("scheme", 1))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return False
     message = _hmac_message(signed_payload, scheme=scheme)
     expected = hmac.new(key, message, hashlib.sha256).hexdigest()
-    return hmac.compare_digest(expected, str(sig.get("value", "")))
+    # Compared as bytes: compare_digest raises on non-ASCII strings.
+    value = str(sig.get("value", "")).encode("utf-8", "surrogatepass")
+    return hmac.compare_digest(expected.encode("ascii"), value)
 
 
 __all__ = [

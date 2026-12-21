@@ -1,7 +1,8 @@
 # Evaluation (PAN suite)
 
-Forensic publications and courts expect more than raw accuracy. bitig ships the standard
-PAN verification-task metric menu behind one call.
+Forensic publications and courts expect more than raw accuracy. bitig computes AUC, c@1,
+F0.5u and Brier from the PAN verification task, plus ECE and C_llr, behind one call. F1 and
+the mean over all metrics, which PAN also reports, are not in `PANReport`.
 
 ## One-call evaluation
 
@@ -43,9 +44,11 @@ where *unanswered* trials are those with `|p − 0.5| ≤ margin`. With the defa
 exactly `p = 0.5` is a non-answer, as in the PAN evaluator; with no such outputs c@1
 equals accuracy. A positive margin widens the abstention band but is not PAN-comparable.
 
-The PAN verification shared task has used c@1 as its primary metric since 2013 because it
-rewards systems that know when to abstain — directly aligned with the forensic notion
-of "insufficient evidence".
+The PAN verification task has used c@1 since 2014: multiplied by AUC for the final ranking in
+[2014](https://pan.webis.de/clef14/pan14-web/authorship-verification.html) and
+[2015](https://pan.webis.de/clef15/pan15-web/authorship-verification.html), and as one of
+several metrics since 2020. It rewards systems that know when to abstain, which matches the
+forensic notion of "insufficient evidence".
 
 ### C_llr
 
@@ -83,8 +86,11 @@ plt.ylabel("P(log-LR ≥ threshold | class)")
 plt.legend()
 ```
 
-A well-discriminating system shows the target CDF accumulating on the right (high
-log-LRs are predominantly target) and the non-target CDF on the left.
+Despite their names, `target_cdf` and `nontarget_cdf` hold the share of trials with a log-LR
+**at or above** each threshold, so both curves fall from left to right. In a
+well-discriminating system the target curve stays high up to large log-LRs and the non-target
+curve drops early. The equal-error threshold is where `1 - target_cdf` equals
+`nontarget_cdf`, not where the two curves cross.
 
 ## Reference
 
@@ -147,7 +153,8 @@ coin flip).
 claimed confidence and checks whether actual accuracy matches.
 *Don't use when:* your dev set is small (<200 trials); ECE's bin estimates become
 noisy.
-*Expect:* a single number in `[0, 1]`; 0 is perfect calibration.
+*Expect:* a single number in `[0, 1]`; 0 is perfect calibration. Empty input or probabilities
+outside `[0, 1]` raise `ValueError`.
 
 ::: bitig.forensic.metrics.ece
 
@@ -156,7 +163,10 @@ noisy.
 *Use when:* you want a proper scoring rule for probabilistic classifiers (not LR
 outputs) — classic squared-error between predicted probability and ground truth.
 *Don't use when:* you need a forensic LR-specific metric — use `C_llr`.
-*Expect:* a single number in `[0, 1]`; 0 is perfect.
+*Expect:* a single number in `[0, 1]`; 0 is perfect. This is the loss: the
+[PAN 2022](https://pan.webis.de/clef22/pan22-web/author-identification.html) evaluator reports
+its complement, `1 - brier`, where higher is better. Empty input or probabilities outside
+`[0, 1]` raise `ValueError`.
 
 ::: bitig.forensic.metrics.brier
 

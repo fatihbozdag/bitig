@@ -52,14 +52,15 @@ Each arrow is a boundary where data serialises cleanly to disk:
 
 ## Provenance, everywhere
 
-Every `Result` carries a `Provenance` record with:
+Every `Result` written by `bitig run` carries a `Provenance` record with:
 
 - bitig version, Python version, spaCy version and model (`bitig run` records
   `"none (no spaCy parsing in this run)"`, since it parses nothing)
 - versions of the result-shaping libraries, plus a checksum of NLTK's cmudict when present
 - corpus hash (binds each text to its id and metadata) and the hashing scheme that
   produced it
-- feature hash (extractor, config and corpus hash)
+- feature hash, for methods that use a feature (extractor, config, the transformed corpus's hash, and the training corpus
+  and fitted vocabulary)
 - seed used for the run
 - timestamp
 - resolved `study.yaml` config

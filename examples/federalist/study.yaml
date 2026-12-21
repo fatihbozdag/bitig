@@ -9,7 +9,7 @@
 #
 # Usage:
 #   bitig run examples/federalist/study.yaml --name demo
-#   bitig report examples/federalist/results/demo --output examples/federalist/report.html
+#   bitig report examples/federalist/results/demo --output examples/federalist/results/demo/report.html
 
 name: federalist-full
 seed: 42

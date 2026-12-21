@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 import pytest
@@ -58,13 +59,25 @@ def test_cluster_kmeans_runs(tmp_path: Path) -> None:
     assert result.exit_code == 0, result.stdout
 
 
-def test_cluster_kmeans_seed_flag_controls_labels(tmp_path: Path) -> None:
+def test_cluster_kmeans_seed_flag_controls_labels(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """`--seed` must flow to KMeansCluster.random_state.
 
     Regression test for the audit finding that cluster_cmd.py hardcoded
     random_state=42 regardless of user-supplied seed, making k-means clustering
     non-reproducible under a user-controlled seed.
     """
+    import bitig.cli.cluster_cmd as mod
+
+    seen: list[object] = []
+
+    class _Recording(mod.KMeansCluster):
+        def __init__(self, **kwargs: Any) -> None:
+            seen.append(kwargs.get("random_state"))
+            super().__init__(**kwargs)
+
+    monkeypatch.setattr(mod, "KMeansCluster", _Recording)
 
     def _run(seed: int, out: Path) -> pd.DataFrame:
         result = runner.invoke(
@@ -93,3 +106,6 @@ def test_cluster_kmeans_seed_flag_controls_labels(tmp_path: Path) -> None:
     df_a_again = _run(1, tmp_path / "a2.parquet")
     # Same seed → same labels (up to label permutation; here equal since n_init="auto" fixes init).
     assert df_a["cluster"].tolist() == df_a_again["cluster"].tolist()
+
+    _run(7, tmp_path / "b.parquet")
+    assert seen == [1, 1, 7]
