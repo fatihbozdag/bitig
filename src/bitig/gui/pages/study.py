@@ -8,6 +8,7 @@ import yaml
 from nicegui import ui
 
 from bitig.gui.filepicker import is_native_available, pick_save_path
+from bitig.gui.helpers import required_number
 from bitig.gui.layout import page_shell
 from bitig.gui.state import get_state
 
@@ -30,7 +31,8 @@ _FEATURES = {
     "readability": "Readability indices (Flesch, Gunning-Fog, …)",
 }
 _METHODS_NEEDING_GROUP_BY = ("delta", "zeta", "classify", "bayesian")
-_METHODS_NOT_USING_FEATURE = ("consensus",)
+# These work on the corpus directly and never read a feature matrix.
+_METHODS_NOT_USING_FEATURE = ("consensus", "zeta")
 
 # Method-kind → {variant_id: label}. Consensus / classify / bayesian have no
 # user-facing variants in the runner today, so they map to {} and the variant
@@ -75,9 +77,16 @@ def study_page() -> None:
             ui.button("← Ingest", on_click=lambda: ui.navigate.to("/ingest")).props("flat")
             return
 
+        # The state is shared by every open tab. Save must write the corpus shown
+        # here, not one that another tab has loaded since.
+        corpus_path, metadata_path, language = (
+            state.corpus_path,
+            state.metadata_path,
+            state.language,
+        )
         ui.markdown(
-            f"**Corpus:** `{state.corpus_path}` ({state.corpus_doc_count} documents, "
-            f"language: {state.language})"
+            f"**Corpus:** `{corpus_path}` ({state.corpus_doc_count} documents, "
+            f"language: {language})"
         )
 
         ui.markdown("### 2. Configure a study")
@@ -97,8 +106,6 @@ def study_page() -> None:
             variant_select.set_visibility(bool(opts))
             variant_select.update()
 
-        method_select.on_value_change(lambda _e: _refresh_variant_options())
-
         feature_select = ui.select(options=_FEATURES, value="mfw", label="Feature").classes(
             "w-full"
         )
@@ -116,16 +123,33 @@ def study_page() -> None:
             n_components_input = ui.number(
                 label="n_components (reduce)", value=2, min=2, max=10
             ).classes("w-40")
+            perplexity_input = (
+                ui.number(label="perplexity (t-SNE)", value=30, min=1)
+                .props('hint="must be below the number of documents"')
+                .classes("w-56")
+            )
             top_k_input = ui.number(label="top_k (zeta)", value=20, min=5, max=200).classes("w-32")
+
+        def _refresh_visibility() -> None:
+            feature_select.set_visibility(method_select.value not in _METHODS_NOT_USING_FEATURE)
+            perplexity_input.set_visibility(
+                method_select.value == "reduce" and variant_select.value == "tsne"
+            )
+
+        def _on_method_change() -> None:
+            _refresh_variant_options()
+            _refresh_visibility()
+
+        method_select.on_value_change(lambda _e: _on_method_change())
+        variant_select.on_value_change(lambda _e: _refresh_visibility())
+        _refresh_visibility()
 
         group_by_input = ui.input(
             label="Group-by metadata column (for delta / zeta / classify / bayesian)",
             value="author" if "author" in state.corpus_metadata_cols else "",
         ).classes("w-64")
 
-        default_path = (
-            (state.corpus_path.parent / "study.yaml") if state.corpus_path else Path("study.yaml")
-        )
+        default_path = corpus_path.parent / "study.yaml"
         with ui.row().classes("w-full items-end gap-2"):
             out_path_input = ui.input(
                 label="Save study.yaml to",
@@ -134,7 +158,6 @@ def study_page() -> None:
 
             async def browse_save() -> None:
                 chosen = await pick_save_path(
-                    "Save study.yaml",
                     default_filename="study.yaml",
                     file_types=("YAML files (*.yaml;*.yml)", "All files (*.*)"),
                 )
@@ -152,18 +175,36 @@ def study_page() -> None:
         status = ui.markdown("")
 
         def save() -> None:
+            try:
+                study = build_study()
+            except ValueError as exc:
+                status.set_content(f"**error:** {exc}")
+                return
+
+            out_path = Path(out_path_input.value.strip()).expanduser()
+            try:
+                out_path.parent.mkdir(parents=True, exist_ok=True)
+                out_path.write_text(yaml.safe_dump(study, sort_keys=False))
+            except OSError as exc:
+                status.set_content(f"**error:** {exc}")
+                return
+            state.study_path = out_path
+            status.set_content(f"**saved:** `{out_path}`")
+
+        def build_study() -> dict[str, object]:
+            method_kind = method_select.value
+            uses_feature = method_kind not in _METHODS_NOT_USING_FEATURE
             feat_id = feature_select.value
             feat_type = feat_id
             feat_params: dict[str, object] = {}
             # MFW's "n" is top-n-words; n-grams' "n" is the gram length.
             # Other extractors (function_word, punctuation, lexical_diversity,
             # readability) run fine with their defaults.
-            if feat_type == "mfw":
-                feat_params["n"] = int(top_n_input.value)
-            elif feat_type in ("char_ngram", "word_ngram"):
-                feat_params["n"] = int(ngram_n_input.value)
+            if uses_feature and feat_type == "mfw":
+                feat_params["n"] = int(required_number(top_n_input, "MFW n"))
+            elif uses_feature and feat_type in ("char_ngram", "word_ngram"):
+                feat_params["n"] = int(required_number(ngram_n_input, "n-gram length"))
 
-            method_kind = method_select.value
             if method_kind == "bayesian" and feat_type in ("mfw", "char_ngram", "word_ngram"):
                 # The Bayesian attributor models counts; MFW defaults to z-scores,
                 # which it rejects (audit 2026-09-26 P2).
@@ -176,14 +217,13 @@ def study_page() -> None:
                 "kind": method_kind,
                 "params": method_params,
             }
-            if method_kind not in _METHODS_NOT_USING_FEATURE:
+            if uses_feature:
                 method_cfg["features"] = feat_id
             if method_kind in _METHODS_NEEDING_GROUP_BY:
                 if not group_by_input.value.strip():
-                    status.set_content(
-                        "**error:** `group_by` is required for delta / zeta / classify / bayesian."
+                    raise ValueError(
+                        "`group_by` is required for delta / zeta / classify / bayesian."
                     )
-                    return
                 method_cfg["group_by"] = group_by_input.value.strip()
             if method_kind == "classify":
                 method_params["estimator"] = "logreg"
@@ -192,35 +232,35 @@ def study_page() -> None:
                 # unknown ones (k-means has no linkage; HDBSCAN no n_clusters).
                 cluster_variant = method_params.get("variant", "hierarchical")
                 if cluster_variant in {"hierarchical", "kmeans"}:
-                    method_params["n_clusters"] = int(n_clusters_input.value)
+                    method_params["n_clusters"] = int(
+                        required_number(n_clusters_input, "n_clusters")
+                    )
                 if cluster_variant == "hierarchical":
                     method_params["linkage"] = "ward"
             if method_kind == "reduce":
-                method_params["n_components"] = int(n_components_input.value)
+                method_params["n_components"] = int(
+                    required_number(n_components_input, "n_components")
+                )
+                if method_params.get("variant") == "tsne":
+                    method_params["perplexity"] = required_number(perplexity_input, "perplexity")
             if method_kind == "zeta":
-                method_params["top_k"] = int(top_k_input.value)
+                method_params["top_k"] = int(required_number(top_k_input, "top_k"))
 
-            study = {
+            return {
                 "seed": 42,
-                "preprocess": {"language": state.language, "spacy": {}},
+                "preprocess": {"language": language, "spacy": {}},
                 "corpus": {
-                    "path": str(state.corpus_path),
-                    **({"metadata": str(state.metadata_path)} if state.metadata_path else {}),
+                    "path": str(corpus_path),
+                    **({"metadata": str(metadata_path)} if metadata_path else {}),
                 },
-                "features": [{"id": feat_id, "type": feat_type, "params": feat_params}],
+                "features": (
+                    [{"id": feat_id, "type": feat_type, "params": feat_params}]
+                    if uses_feature
+                    else []
+                ),
                 "methods": [method_cfg],
                 "output": {"dir": "runs", "timestamp": True},
             }
-
-            out_path = Path(out_path_input.value.strip()).expanduser()
-            try:
-                out_path.parent.mkdir(parents=True, exist_ok=True)
-                out_path.write_text(yaml.safe_dump(study, sort_keys=False))
-            except OSError as exc:
-                status.set_content(f"**error:** {exc}")
-                return
-            state.study_path = out_path
-            status.set_content(f"**saved:** `{out_path}`")
 
         with ui.row().classes("gap-2 mt-2"):
             ui.button("Save study.yaml", on_click=save).props("color=primary")
