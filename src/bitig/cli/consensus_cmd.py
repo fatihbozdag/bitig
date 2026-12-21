@@ -6,7 +6,9 @@ from pathlib import Path
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 
+from bitig.cli._common import fail
 from bitig.io import load_corpus
 from bitig.methods.consensus import BootstrapConsensus
 
@@ -26,8 +28,11 @@ def consensus_command(
     output: Path = typer.Option(Path("consensus.nwk"), "--output", "-o"),  # noqa: B008
 ) -> None:
     """Build a bootstrap consensus tree and write Newick to disk."""
+    try:
+        bands_list = [int(b) for b in bands.split(",")]
+    except ValueError:
+        fail(f"--bands must be comma-separated integers; got {bands!r}")
     corpus = load_corpus(path, metadata=metadata)
-    bands_list = [int(b) for b in bands.split(",")]
     result = BootstrapConsensus(
         mfw_bands=bands_list,
         replicates=replicates,
@@ -37,5 +42,6 @@ def consensus_command(
     ).fit_transform(corpus)
     output.write_text(result.values["newick"], encoding="utf-8")
     console.print(
-        f"[green]wrote[/green] {output} (based on {result.values['total_dendrograms']} dendrograms)"
+        f"[green]wrote[/green] {escape(str(output))} "
+        f"(based on {result.values['total_dendrograms']} dendrograms)"
     )

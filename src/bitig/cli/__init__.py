@@ -6,6 +6,7 @@ import typer
 from rich.console import Console
 
 from bitig._version import __version__
+from bitig.cli._common import BitigGroup
 from bitig.cli.bayesian_cmd import bayesian_command
 from bitig.cli.cache_cmd import cache_app
 from bitig.cli.case_cmd import case_app
@@ -29,6 +30,7 @@ from bitig.cli.zeta_cmd import zeta_command
 console = Console()
 app = typer.Typer(
     name="bitig",
+    cls=BitigGroup,
     help="bitig — computational stylometry (next-generation Python replacement for R's Stylo).",
     no_args_is_help=True,
     add_completion=True,

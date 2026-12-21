@@ -6,7 +6,9 @@ from pathlib import Path
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 
+from bitig.cli._common import fail
 from bitig.io import load_corpus
 from bitig.preprocess.pipeline import SpacyPipeline
 
@@ -47,25 +49,25 @@ def ingest_command(
     """Parse a corpus directory and cache spaCy parses."""
     corpus = load_corpus(path, metadata=metadata, strict=strict, language=language)
     console.print(
-        f"[green]loaded[/green] {len(corpus)} documents from {path} (language={language})"
+        f"[green]loaded[/green] {len(corpus)} documents from {escape(str(path))} "
+        f"(language={escape(language)})"
     )
 
-    # Task 3.3: wire language→SpacyPipeline (backend dispatch, default-model resolution).
-    # For now pass spacy_model if provided; otherwise SpacyPipeline's current default applies.
-    if spacy_model is not None:
-        pipe = SpacyPipeline(
-            model=spacy_model,
-            cache_dir=cache_dir / "docbin",
-            exclude=exclude or [],
-        )
-    else:
-        pipe = SpacyPipeline(
-            cache_dir=cache_dir / "docbin",
-            exclude=exclude or [],
-        )
+    pipe = SpacyPipeline(
+        language=language,
+        model=spacy_model,
+        # An explicit --spacy-model is loaded by spaCy even where the language defaults to Stanza.
+        backend="spacy" if spacy_model is not None else None,
+        cache_dir=cache_dir / "docbin",
+        exclude=exclude or [],
+    )
 
     docbin_before = set(pipe.cache.keys())
-    pipe.parse(corpus)
+    try:
+        pipe.parse(corpus)
+    except RuntimeError as exc:
+        # The Stanza model for the language is not downloaded; the message says how to get it.
+        fail(exc)
     docbin_after = set(pipe.cache.keys())
     newly_parsed = len(docbin_after - docbin_before)
     cached_hits = len(corpus) - newly_parsed
@@ -74,4 +76,4 @@ def ingest_command(
         f"[green]parsed[/green] {len(corpus)} documents"
         f" ({cached_hits} cached, {newly_parsed} newly parsed)"
     )
-    console.print(f"  cache: {cache_dir / 'docbin'} ({pipe.cache.size_bytes()} bytes)")
+    console.print(f"  cache: {escape(str(cache_dir / 'docbin'))} ({pipe.cache.size_bytes()} bytes)")

@@ -144,6 +144,10 @@ def plot_distance_heatmap(
         )
     )
     fig.update_layout(title=title, height=height, yaxis={"autorange": "reversed"})
+    if labels is not None:
+        # Otherwise ids that look like dates or numbers become a continuous axis.
+        fig.update_xaxes(type="category")
+        fig.update_yaxes(type="category")
     return fig
 
 
@@ -174,8 +178,8 @@ def plot_confusion_matrix(
     fig.update_layout(
         title=title,
         height=height,
-        xaxis={"title": "predicted"},
-        yaxis={"title": "observed", "autorange": "reversed"},
+        xaxis={"title": "predicted", "type": "category"},
+        yaxis={"title": "observed", "autorange": "reversed", "type": "category"},
     )
     return fig
 
@@ -276,8 +280,8 @@ def plot_posterior_heatmap(
     fig.update_layout(
         title=title,
         height=height,
-        xaxis={"title": "author"},
-        yaxis={"title": "document", "autorange": "reversed"},
+        xaxis={"title": "author", "type": "category"},
+        yaxis={"title": "document", "autorange": "reversed", "type": "category"},
     )
     return fig
 
@@ -324,7 +328,8 @@ def plot_rolling_delta(
         cols=1,
         shared_xaxes=False,
         subplot_titles=[str(d) for d in doc_ids],
-        vertical_spacing=0.08,
+        # plotly rejects a spacing above 1 / (rows - 1).
+        vertical_spacing=min(0.08, 0.5 / max(n - 1, 1)),
     )
     for row_idx, doc_id in enumerate(doc_ids, start=1):
         sub = table[table["doc_id"] == doc_id].sort_values(x_axis)
@@ -408,7 +413,7 @@ def plot_imposters_scores(
     fig.update_layout(
         title=title or f"General Imposters: target vs '{candidate}'",
         height=height,
-        xaxis={"title": "target"},
+        xaxis={"title": "target", "type": "category"},
         yaxis={"title": "verification score", "range": [0, 1]},
     )
     return fig
