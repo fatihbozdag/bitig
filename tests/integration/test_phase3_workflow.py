@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -14,7 +16,7 @@ from bitig.methods.zeta import ZetaClassic
 
 pytestmark = pytest.mark.integration
 
-FED = "tests/fixtures/federalist"
+FED = str(Path(__file__).parent.parent / "fixtures" / "federalist")
 
 
 def test_phase3_end_to_end_workflow() -> None:

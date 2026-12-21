@@ -14,7 +14,7 @@ import pytest
 
 # ``importorskip`` collects cleanly on dev machines that lack the Turkish extras. If the import
 # succeeds but the Stanza model is missing, the pipeline init below raises RuntimeError with a
-# download hint — we catch that and convert it into a skip so the suite still reports green.
+# download hint — we catch that one message and convert it into a skip so the suite still reports green.
 pytest.importorskip("spacy_stanza")
 pytest.importorskip("stanza")
 
@@ -41,7 +41,10 @@ def test_turkish_pipeline_smoke(tmp_path) -> None:
     try:
         parsed = pipe.parse(corpus)
     except RuntimeError as exc:
-        # Stanza Turkish model not downloaded on this machine.
+        # Only SpacyPipeline's own "model not found" error means the model is not downloaded
+        # on this machine; torch and stanza raise RuntimeError for real failures too.
+        if not str(exc).startswith("Stanza model for language"):
+            raise
         pytest.skip(f"Stanza Turkish model unavailable: {exc}")
 
     assert len(parsed) == 3

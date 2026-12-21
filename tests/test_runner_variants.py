@@ -131,6 +131,9 @@ def test_cluster_variant_runs(
     payload = json.loads(result_path.read_text())
     assert payload["method_name"] == variant
     assert "labels" in payload["values"]
+    if variant == "hierarchical":
+        # The runner swallows plotting errors, so only the file shows that the plot worked.
+        assert (run_dir / "cluster_1" / "dendrogram.png").exists()
 
 
 def test_consensus_emits_bct_plot(tmp_path: Path, mini_corpus_dir: Path) -> None:
@@ -288,3 +291,4 @@ def test_zeta_variant_runs(tmp_path: Path, mini_corpus_dir: Path, variant: str) 
     run_dir = run_study(cfg, output_dir=tmp_path / "runs", run_name="r")
     result_path = run_dir / "zeta_1" / "result.json"
     assert result_path.exists(), f"no result.json for variant={variant}"
+    assert (run_dir / "zeta_1" / "zeta.png").exists()

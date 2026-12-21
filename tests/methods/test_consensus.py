@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from bitig.corpus import Corpus
@@ -12,9 +14,8 @@ def _federalist_mini() -> Corpus:
     # Use the bundled Federalist fixture for a realistic test.
     from bitig.io import load_corpus
 
-    return load_corpus(
-        "tests/fixtures/federalist", metadata="tests/fixtures/federalist/metadata.tsv"
-    )
+    fed = Path(__file__).parent.parent / "fixtures" / "federalist"
+    return load_corpus(fed, metadata=fed / "metadata.tsv")
 
 
 pytestmark = pytest.mark.slow  # Consensus is inherently bootstrap-heavy.

@@ -19,7 +19,6 @@ def test_perfectly_calibrated_classifier_has_zero_ece() -> None:
     confidence = rng.uniform(0.5, 1.0, size=n)
     # Generate y_true so that accuracy in each bin == confidence.
     y_true = np.array(["A" if rng.uniform() < c else "B" for c in confidence])
-    y_pred = np.array(["A"] * n)
     # Build proba in 2-class space [P(A), P(B)] with P(A)=confidence and pred=A.
     y_proba = np.column_stack([confidence, 1 - confidence])
     classes = np.array(["A", "B"])
@@ -27,7 +26,6 @@ def test_perfectly_calibrated_classifier_has_zero_ece() -> None:
     assert ece < 0.05, f"ECE={ece} should be tiny for a calibrated classifier"
     # And argmax matches what we constructed.
     assert (y_proba.argmax(axis=1) == 0).all()
-    _ = y_pred  # quiet unused-var warning if linter complains
 
 
 def test_overconfident_classifier_has_high_ece() -> None:

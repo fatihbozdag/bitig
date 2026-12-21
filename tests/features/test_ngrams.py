@@ -30,7 +30,7 @@ def test_char_ngram_with_word_boundaries():
     ex = CharNgramExtractor(n=3, include_boundaries=True, scale="none")
     fm = ex.fit_transform(corpus)
     # With boundaries, whitespace becomes a padding char; n-grams span word starts/ends.
-    assert len(fm.feature_names) > 0
+    assert {" ab", "cd "} <= set(fm.feature_names)
 
 
 def test_word_ngram_unigrams_match_mfw_counts():

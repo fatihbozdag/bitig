@@ -25,14 +25,19 @@ def test_pipeline_parses_documents(tmp_path: Path) -> None:
 
 
 @pytest.mark.spacy
-def test_pipeline_cache_hit_is_fast(tmp_path: Path) -> None:
+def test_pipeline_cache_hit_skips_parsing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     corpus = Corpus(documents=[_tiny("The same sentence every time.")])
     pipe = SpacyPipeline(model="en_core_web_sm", cache_dir=tmp_path)
 
     pipe.parse(corpus)  # cold
     keys_after_first = set(pipe.cache.keys())
 
-    pipe.parse(corpus)  # warm
+    def _boom(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("re-parsed")
+
+    monkeypatch.setattr(pipe.nlp, "pipe", _boom)
+    (doc,) = pipe.parse(corpus).spacy_docs()  # warm
+    assert doc.text == "The same sentence every time."
     keys_after_second = set(pipe.cache.keys())
 
     assert keys_after_first == keys_after_second
