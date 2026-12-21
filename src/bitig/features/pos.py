@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from collections import Counter
 from pathlib import Path
-from typing import Literal
+from typing import Literal, get_args
 
 import numpy as np
 
 from bitig.corpus import Corpus
-from bitig.features.base import BaseFeatureExtractor
+from bitig.features.base import BaseFeatureExtractor, _check_choice
 from bitig.preprocess.pipeline import SpacyPipeline
 
 Tagset = Literal["coarse", "fine"]
@@ -36,7 +36,12 @@ class PosNgramExtractor(BaseFeatureExtractor):
         self._pipeline: SpacyPipeline | None = None
 
     def _pipe(self) -> SpacyPipeline:
-        if self._pipeline is None:
+        # Rebuild after set_params, so the parses match the model reported in the provenance.
+        if (
+            self._pipeline is None
+            or self._pipeline.model != self.spacy_model
+            or self._pipeline.cache.directory != Path(self.cache_dir)
+        ):
             self._pipeline = SpacyPipeline(model=self.spacy_model, cache_dir=self.cache_dir)
         return self._pipeline
 
@@ -49,6 +54,7 @@ class PosNgramExtractor(BaseFeatureExtractor):
         return ["|".join(tags[i : i + self.n]) for i in range(len(tags) - self.n + 1)]
 
     def _fit(self, corpus: Corpus) -> None:
+        _check_choice("tagset", self.tagset, get_args(Tagset))
         parsed = self._pipe().parse(corpus)
         vocab_counter: Counter[str] = Counter()
         for spacy_doc in parsed.spacy_docs():

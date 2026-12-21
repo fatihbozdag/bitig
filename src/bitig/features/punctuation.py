@@ -1,4 +1,9 @@
-"""Punctuation-symbol frequency extractor."""
+"""Punctuation-symbol frequency extractor.
+
+Counts the 32 ASCII characters of `string.punctuation` only. Typographic quotes, dashes, the
+ellipsis character, guillemets and ¿ ¡ are not counted, so normalise editions that mix
+typewriter and typeset punctuation before comparing them.
+"""
 
 from __future__ import annotations
 

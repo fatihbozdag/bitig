@@ -32,6 +32,16 @@ def _ensure_corpus(obj: Corpus | list) -> Corpus:
     raise TypeError(f"expected Corpus or list[Document]; got {type(obj).__name__}")
 
 
+def _check_choice(name: str, value: Any, allowed: tuple[str, ...]) -> None:
+    """Raise ValueError unless ``value`` is one of ``allowed``.
+
+    Called from `_fit`, not `__init__`: sklearn estimators store parameters unchecked so that
+    `clone` and `set_params` work.
+    """
+    if value not in allowed:
+        raise ValueError(f"{name} must be one of {list(allowed)}; got {value!r}")
+
+
 @dataclass
 class FeatureMatrix:
     X: np.ndarray

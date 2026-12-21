@@ -1,4 +1,8 @@
-"""Sentence-length distribution features: mean, standard deviation, skew."""
+"""Sentence-length distribution features: mean, standard deviation, skew.
+
+Length is counted in spaCy tokens, so punctuation marks count (whitespace tokens do not):
+"The cat sleeps." has length 4.
+"""
 
 from __future__ import annotations
 
@@ -28,7 +32,12 @@ class SentenceLengthExtractor(BaseFeatureExtractor):
         self._pipeline: SpacyPipeline | None = None
 
     def _pipe(self) -> SpacyPipeline:
-        if self._pipeline is None:
+        # Rebuild after set_params, so the parses match the model reported in the provenance.
+        if (
+            self._pipeline is None
+            or self._pipeline.model != self.spacy_model
+            or self._pipeline.cache.directory != Path(self.cache_dir)
+        ):
             self._pipeline = SpacyPipeline(model=self.spacy_model, cache_dir=self.cache_dir)
         return self._pipeline
 

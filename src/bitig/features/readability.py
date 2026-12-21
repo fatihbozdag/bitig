@@ -1,8 +1,7 @@
 """Readability indices, dispatched per-language.
 
 English uses textstat wrappers (unchanged). Non-English languages use native implementations in
-bitig.languages.readability_<code>, registered here. The per-language registry is populated in
-Phase 5; this task wires only English.
+bitig.languages.readability_<code>, registered in _INDEX_REGISTRY below.
 """
 
 from __future__ import annotations
@@ -78,14 +77,14 @@ class ReadabilityExtractor(BaseFeatureExtractor):
         *,
         language: str | None = None,
     ) -> None:
-        self.indices = list(indices) if indices is not None else None
+        self.indices = indices
         self.language = language
         self._resolved_indices: list[str] = []
         self._fns: list[Callable[[str], float]] = []
 
     def _fit(self, corpus: Corpus) -> None:
-        lang = self.language or corpus.language
-        spec = get_language(lang)
+        spec = get_language(self.language or corpus.language)
+        lang = spec.code
         available = _INDEX_REGISTRY.get(lang, {})
 
         if self.indices is None:
