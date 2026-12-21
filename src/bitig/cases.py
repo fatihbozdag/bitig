@@ -53,6 +53,7 @@ import yaml
 
 from bitig._version import __version__
 from bitig.config.schema import StudyConfig
+from bitig.plumbing.hashing import hash_text
 from bitig.recipes import (
     Mode,
     derive_mode,
@@ -277,10 +278,6 @@ def hash_file(path: Path, *, chunk_size: int = 65536) -> str:
 def _evidence_doc_id(entry: EvidenceEntry) -> str:
     """Document id of a registered evidence file in the run corpus: its file stem."""
     return Path(entry.path).stem
-
-
-def hash_text(text: str) -> str:
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def _short_hash(h: Any, n: int = 12) -> str:

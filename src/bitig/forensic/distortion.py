@@ -32,10 +32,10 @@ Stamatatos, E. (2017). Authorship attribution using text distortion. Proceedings
 from __future__ import annotations
 
 import re
-from importlib import resources
 from typing import Literal
 
 from bitig.corpus import Corpus, Document
+from bitig.features.function_words import _load_bundled_list
 from bitig.plumbing.textnorm import fold_lower
 
 DistortionMode = Literal["dv_ma", "dv_sa"]
@@ -48,9 +48,7 @@ _TOKEN_RE = re.compile(r"[^\W\d_]+(?:'[^\W\d_]+)*", flags=re.UNICODE)
 
 
 def _load_bundled_function_words(language: str = "en") -> frozenset[str]:
-    path = resources.files(f"bitig.resources.languages.{language}") / "function_words.txt"
-    words = (fold_lower(line.strip()) for line in path.read_text(encoding="utf-8").splitlines())
-    return frozenset(w for w in words if w)
+    return frozenset(fold_lower(w) for w in _load_bundled_list(language))
 
 
 def _ensure_function_words(

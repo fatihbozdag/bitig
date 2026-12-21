@@ -16,7 +16,9 @@ console = Console()
 
 def report_command(
     result_dir: Path = typer.Argument(..., exists=True, file_okay=False, dir_okay=True),  # noqa: B008
-    output: Path = typer.Option(Path("report.html"), "--output", "-o"),  # noqa: B008
+    output: Path | None = typer.Option(  # noqa: B008
+        None, "--output", "-o", help="Default: report.html, or report.md with --format md."
+    ),
     format: str = typer.Option("html", "--format", help="html | md"),
     title: str = typer.Option("bitig study", "--title"),
 ) -> None:
@@ -30,5 +32,6 @@ def report_command(
             "subdirectories; no report written"
         )
         raise typer.Exit(code=1)
+    output = output or Path(f"report.{format}")
     out = build_report(result_dir, output=output, format=format, title=title)  # type: ignore[arg-type]
     console.print(f"[green]wrote[/green] {escape(str(out))}")

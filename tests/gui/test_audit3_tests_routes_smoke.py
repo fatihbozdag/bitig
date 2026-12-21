@@ -5,6 +5,7 @@ A GET runs the code that builds the page; button handlers are not covered.
 
 from __future__ import annotations
 
+import json
 import os
 import socket
 import subprocess
@@ -101,15 +102,19 @@ def base_url(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
 
 def test_page_list_is_complete() -> None:
     """A new page must be added to the lists above."""
-    from nicegui import app as nicegui_app
-
-    import bitig.gui.app  # noqa: F401  (registers the pages)
-
-    registered = {
-        path
-        for route in nicegui_app.routes
-        if (path := getattr(route, "path", "")).startswith("/") and "_nicegui" not in path
-    }
+    # In a fresh process: NiceGUI's test simulation changes the shared route table.
+    code = (
+        "import json, bitig.gui.app\n"
+        "from nicegui import app\n"
+        "print(json.dumps([getattr(r, 'path', '') for r in app.routes]))"
+    )
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTEST_", "NICEGUI_"))}
+    env["PYTHONPATH"] = str(Path(bitig.__file__).parent.parent)
+    out = subprocess.run(
+        [sys.executable, "-c", code], env=env, capture_output=True, text=True, check=True
+    ).stdout
+    paths = json.loads(out.strip().splitlines()[-1])
+    registered = {p for p in paths if p.startswith("/") and "_nicegui" not in p}
     assert registered == {*_PAGES, *(f"/case/{{case_id}}/{step}" for step in _CASE_STEPS)}
 
 

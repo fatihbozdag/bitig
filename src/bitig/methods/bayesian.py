@@ -16,6 +16,7 @@ differ systematically in a stylistic feature (e.g., L2 vs. native function-word 
 
 from __future__ import annotations
 
+import importlib.util
 import warnings
 from typing import Any
 
@@ -24,12 +25,8 @@ from sklearn.base import BaseEstimator, ClassifierMixin
 
 from bitig.features import FeatureMatrix
 
-try:
-    import pymc  # noqa: F401
-
-    _pymc_available = True
-except ImportError:
-    _pymc_available = False
+# Only probed here: importing pymc takes a noticeable part of `import bitig`.
+_pymc_available = importlib.util.find_spec("pymc") is not None
 
 _INSTALL_HINT_BAYESIAN = (
     "this method requires the optional `bitig[bayesian]` extra — "

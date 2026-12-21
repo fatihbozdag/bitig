@@ -33,14 +33,7 @@ from bitig.methods.bayesian import BayesianAuthorshipAttributor
 from bitig.methods.classify import build_classifier, cross_validate_bitig
 from bitig.methods.cluster import HDBSCANCluster, HierarchicalCluster, KMeansCluster
 from bitig.methods.consensus import BootstrapConsensus
-from bitig.methods.delta import (
-    ArgamonLinearDelta,
-    BurrowsDelta,
-    CosineDelta,
-    EderDelta,
-    EderSimpleDelta,
-    QuadraticDelta,
-)
+from bitig.methods.delta import DELTA_VARIANTS
 from bitig.methods.imposters import GeneralImposters
 from bitig.methods.reduce import MDSReducer, PCAReducer, TSNEReducer, UMAPReducer
 from bitig.methods.rolling_delta import RollingDelta
@@ -61,14 +54,6 @@ _FEATURE_BUILDERS = {
     "readability": ReadabilityExtractor,
 }
 
-_DELTA_VARIANTS: dict[str, type] = {
-    "burrows": BurrowsDelta,
-    "cosine": CosineDelta,
-    "argamon_linear": ArgamonLinearDelta,
-    "quadratic": QuadraticDelta,
-    "eder": EderDelta,
-    "eder_simple": EderSimpleDelta,
-}
 
 _REDUCER_VARIANTS: dict[str, type] = {
     "pca": PCAReducer,
@@ -395,15 +380,7 @@ def _load_inputs(
     # Build all feature matrices by id.
     features_by_id: dict[str, FeatureMatrix] = {}
     for feat_cfg in cfg.features:
-        extractor_cls = _FEATURE_BUILDERS.get(feat_cfg.type)
-        if extractor_cls is None:
-            _log.warning(
-                "skipping feature %s: type %s not yet supported by runner",
-                feat_cfg.id,
-                feat_cfg.type,
-            )
-            continue
-        extractor = extractor_cls(**feat_cfg.params)
+        extractor = _FEATURE_BUILDERS[feat_cfg.type](**feat_cfg.params)
         fm = extractor.fit_transform(corpus)
         bad = np.isnan(fm.X)
         if bad.any():
@@ -508,10 +485,10 @@ def _dispatch_method(
         labelled = _labelled_mask(y_all, method_cfg.group_by)
         y = y_all[labelled]
         variant = str(method_cfg.params.get("variant", "burrows"))
-        cls = _DELTA_VARIANTS.get(variant)
+        cls = DELTA_VARIANTS.get(variant)
         if cls is None:
             raise ValueError(
-                f"unknown delta variant: {variant!r} (known: {sorted(_DELTA_VARIANTS)})"
+                f"unknown delta variant: {variant!r} (known: {sorted(DELTA_VARIANTS)})"
             )
         # Centroids come from the labelled documents only; documents without
         # a label (e.g. questioned texts) are attributed, never trained on.

@@ -57,7 +57,7 @@ def latest_run_is_current(case: Case) -> bool | None:
     r = case.record
     if r.latest_run is None or (r.signed and r.latest_run_state_hash is None):
         return None
-    return r.latest_run_state_hash == case._case_state_hash()
+    return case.latest_run_is_current()
 
 
 def short_hash(h: str, n: int = 12) -> str:

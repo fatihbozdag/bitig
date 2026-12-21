@@ -19,30 +19,17 @@ from bitig.cli._common import (
 )
 from bitig.features import MFWExtractor
 from bitig.io import load_corpus
-from bitig.methods.delta import (
-    ArgamonLinearDelta,
-    BurrowsDelta,
-    CosineDelta,
-    EderDelta,
-    EderSimpleDelta,
-    QuadraticDelta,
-)
+from bitig.methods.delta import DELTA_VARIANTS
 
 console = Console()
 
-_METHODS = {
-    "burrows": BurrowsDelta,
-    "eder": EderDelta,
-    "eder_simple": EderSimpleDelta,
-    "argamon": ArgamonLinearDelta,
-    "cosine": CosineDelta,
-    "quadratic": QuadraticDelta,
-}
+# `argamon` is the older CLI spelling of `argamon_linear`, the name study.yaml uses.
+_METHODS = {**DELTA_VARIANTS, "argamon": DELTA_VARIANTS["argamon_linear"]}
 
 
 def delta_command(
     path: Path = typer.Argument(..., exists=True, file_okay=False, dir_okay=True),  # noqa: B008
-    method: str = typer.Option("burrows", "--method", help=f"One of {sorted(_METHODS)}"),
+    method: str = typer.Option("burrows", "--method", help=f"One of {sorted(DELTA_VARIANTS)}"),
     mfw: int = typer.Option(1000, "--mfw", min=1, help="Top-N most frequent words"),
     mfw_min: int = typer.Option(2, "--mfw-min", min=1, help="Minimum document frequency for MFW"),
     metadata: Path = typer.Option(..., "--metadata", "-m", exists=True, dir_okay=False),  # noqa: B008
@@ -56,7 +43,7 @@ def delta_command(
 ) -> None:
     """Fit a Delta classifier on a corpus and report per-document attributions."""
     if method not in _METHODS:
-        fail(f"unknown method {method!r}. Known: {sorted(_METHODS)}")
+        fail(f"unknown method {method!r}. Known: {sorted(DELTA_VARIANTS)}")
 
     corpus = load_corpus(path, metadata=metadata)
     train, test = split_train_test(corpus, test_filter)

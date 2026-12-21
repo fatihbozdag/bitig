@@ -41,8 +41,10 @@ def run_command(
         raise typer.Exit(code=1) from exc
     failed = failed_methods(run_dir)
     if failed:
-        console.print(f"[red]run finished with {len(failed)} failed method(s)[/red] {run_dir}")
+        console.print(
+            f"[red]run finished with {len(failed)} failed method(s)[/red] {escape(str(run_dir))}"
+        )
         for method_id, error in failed.items():
             console.print(f"  ✗ {escape(f'{method_id}: {error}')}")
         raise typer.Exit(code=1)
-    console.print(f"[green]run complete[/green] {run_dir}")
+    console.print(f"[green]run complete[/green] {escape(str(run_dir))}")

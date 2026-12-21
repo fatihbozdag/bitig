@@ -13,6 +13,7 @@ as the latest run. :func:`perform_run` makes that distinction explicit.
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Literal
@@ -110,9 +111,13 @@ def perform_run(case: Case) -> RunOutcome:
         # The state this run is computed on; signing refuses it once the case
         # changes (audit 2026-09-26 N-P1.2).
         state_hash = case._case_state_hash()
-        run_dir = run_study(
-            case.study_yaml_path, output_dir=case.runs_dir, run_name=run_id, corpus=corpus
-        )
+        with warnings.catch_warnings():
+            # The built-in recipes name a feature on verify and zeta, which ignore it;
+            # the examiner cannot act on that warning.
+            warnings.filterwarnings("ignore", message=".*`features` is not used by this kind")
+            run_dir = run_study(
+                case.study_yaml_path, output_dir=case.runs_dir, run_name=run_id, corpus=corpus
+            )
     except Exception as exc:
         # run_study may have failed before it created the run directory.
         kept = run_id if (case.runs_dir / run_id).is_dir() else None

@@ -29,12 +29,12 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Sequence
-from typing import Literal
+from typing import Literal, get_args
 
 import numpy as np
 
 from bitig.corpus import Corpus
-from bitig.features.base import BaseFeatureExtractor
+from bitig.features.base import BaseFeatureExtractor, _check_choice
 from bitig.plumbing.textnorm import fold_lower
 
 Category = Literal[
@@ -182,6 +182,7 @@ class CategorizedCharNgramExtractor(BaseFeatureExtractor):
         self._column_stds: np.ndarray | None = None
 
     def _fit(self, corpus: Corpus) -> None:
+        _check_choice("scale", self.scale, get_args(Scale))
         vocab: set[str] = set()
         for doc in corpus.documents:
             text = fold_lower(doc.text) if self.lowercase else doc.text

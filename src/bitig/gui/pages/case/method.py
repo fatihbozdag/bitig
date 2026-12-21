@@ -103,9 +103,9 @@ def _open_custom_editor(case: Case) -> None:
     if fresh is None:
         return
     case = fresh
-    current_text = (
-        case.study_yaml_path.read_text(encoding="utf-8") if case.study_yaml_path.is_file() else ""
-    )
+    # Without the auto-filled target_ids: saving them unchanged would freeze today's
+    # questioned set, and a document added later would block the run.
+    current_text = yaml.safe_dump(case.resolved_study_dict(fill_targets=False), sort_keys=False)
 
     with (
         ui.dialog().props("maximized") as dialog,

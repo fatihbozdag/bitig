@@ -88,7 +88,10 @@ def load_corpus(
     documents: list[Document] = []
     missing: list[str] = []
     for f in files:
-        text = f.read_text(encoding=encoding)
+        try:
+            text = f.read_text(encoding=encoding)
+        except UnicodeDecodeError as exc:
+            raise ValueError(f"{f} is not valid {encoding}: {exc}") from exc
         doc_meta = dict(meta_by_filename.get(f.name, {}))
         if metadata is not None and f.name not in meta_by_filename:
             missing.append(f.name)

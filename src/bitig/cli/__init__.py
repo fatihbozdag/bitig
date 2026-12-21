@@ -31,7 +31,7 @@ console = Console()
 app = typer.Typer(
     name="bitig",
     cls=BitigGroup,
-    help="bitig — computational stylometry (next-generation Python replacement for R's Stylo).",
+    help="bitig — computational stylometry (a Python alternative to R's Stylo).",
     no_args_is_help=True,
     add_completion=True,
 )
