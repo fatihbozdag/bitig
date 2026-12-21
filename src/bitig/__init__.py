@@ -17,6 +17,7 @@ from bitig.features import (
     SentenceLengthExtractor,
     WordNgramExtractor,
 )
+from bitig.features.embeddings import ContextualEmbeddingExtractor, SentenceEmbeddingExtractor
 from bitig.forensic import (
     CalibratedScorer,
     CategorizedCharNgramExtractor,
@@ -29,6 +30,7 @@ from bitig.forensic import (
 )
 from bitig.io import load_corpus, load_metadata
 from bitig.languages import LANGUAGES, LanguageSpec, get_language
+from bitig.methods.bayesian import BayesianAuthorshipAttributor, HierarchicalGroupComparison
 from bitig.methods.classify import build_classifier, cross_validate_bitig
 from bitig.methods.cluster import HDBSCANCluster, HierarchicalCluster, KMeansCluster
 from bitig.methods.consensus import BootstrapConsensus
@@ -58,15 +60,19 @@ from bitig.viz import (
     plot_zeta,
 )
 
+# Constructing the embedding extractors or HierarchicalGroupComparison needs the optional
+# bitig[embeddings] / bitig[bayesian] extra; importing them does not.
 __all__ = [
     "LANGUAGES",
     "ArgamonLinearDelta",
     "BaseFeatureExtractor",
+    "BayesianAuthorshipAttributor",
     "BootstrapConsensus",
     "BurrowsDelta",
     "CalibratedScorer",
     "CategorizedCharNgramExtractor",
     "CharNgramExtractor",
+    "ContextualEmbeddingExtractor",
     "Corpus",
     "CosineDelta",
     "DependencyBigramExtractor",
@@ -78,6 +84,7 @@ __all__ = [
     "GeneralImpostors",
     "HDBSCANCluster",
     "HierarchicalCluster",
+    "HierarchicalGroupComparison",
     "KMeansCluster",
     "LanguageSpec",
     "LexicalDiversityExtractor",
@@ -91,6 +98,7 @@ __all__ = [
     "QuadraticDelta",
     "ReadabilityExtractor",
     "Result",
+    "SentenceEmbeddingExtractor",
     "SentenceLengthExtractor",
     "SpacyPipeline",
     "StudyConfig",
@@ -123,29 +131,3 @@ __all__ = [
     "resolve_config",
     "run_study",
 ]
-
-# Optional extras — available only when bitig[embeddings] / bitig[bayesian] installed.
-try:
-    from bitig.features.embeddings import (
-        ContextualEmbeddingExtractor,
-        SentenceEmbeddingExtractor,
-    )
-
-    _EMBEDDINGS_AVAILABLE = True
-except ImportError:
-    _EMBEDDINGS_AVAILABLE = False
-
-try:
-    from bitig.methods.bayesian import (
-        BayesianAuthorshipAttributor,
-        HierarchicalGroupComparison,
-    )
-
-    _BAYESIAN_AVAILABLE = True
-except ImportError:
-    _BAYESIAN_AVAILABLE = False
-
-if _EMBEDDINGS_AVAILABLE:
-    __all__ = [*__all__, "ContextualEmbeddingExtractor", "SentenceEmbeddingExtractor"]
-if _BAYESIAN_AVAILABLE:
-    __all__ = [*__all__, "BayesianAuthorshipAttributor", "HierarchicalGroupComparison"]
