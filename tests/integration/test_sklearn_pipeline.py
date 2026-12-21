@@ -7,6 +7,8 @@ holds end-to-end.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 import pytest
 from sklearn.model_selection import LeaveOneGroupOut, cross_val_score
@@ -19,7 +21,7 @@ from bitig.methods.delta import BurrowsDelta
 pytestmark = pytest.mark.integration
 
 
-FED = "tests/fixtures/federalist"
+FED = str(Path(__file__).parent.parent / "fixtures" / "federalist")
 
 
 def test_pipeline_with_mfw_and_burrows_classifies() -> None:

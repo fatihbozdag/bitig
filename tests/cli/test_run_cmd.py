@@ -11,7 +11,7 @@ pytestmark = pytest.mark.integration
 
 
 def test_run_command_executes_study(tmp_path: Path) -> None:
-    fed = Path("tests/fixtures/federalist")
+    fed = Path(__file__).parent.parent / "fixtures" / "federalist"
     study = {
         "name": "t",
         "seed": 42,

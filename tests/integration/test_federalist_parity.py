@@ -4,6 +4,8 @@ to Madison — the classical Mosteller & Wallace (1964) result, reproduced in ev
 This is the release gate for Phase 2: we ship if this test passes.
 """
 
+from pathlib import Path
+
 import pytest
 
 from bitig.features import MFWExtractor
@@ -13,7 +15,7 @@ from bitig.methods.delta import BurrowsDelta, CosineDelta, EderDelta
 pytestmark = pytest.mark.integration
 
 
-FED = "tests/fixtures/federalist"
+FED = str(Path(__file__).parent.parent / "fixtures" / "federalist")
 
 
 def test_burrows_delta_attributes_fed_49_to_madison():

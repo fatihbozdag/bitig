@@ -40,7 +40,7 @@ def _write_study(tmp_path: Path, corpus_path: Path, metadata: Path) -> Path:
 
 
 def test_runner_executes_study(tmp_path: Path) -> None:
-    fed = Path("tests/fixtures/federalist")
+    fed = Path(__file__).parent / "fixtures" / "federalist"
     cfg = _write_study(tmp_path, fed, fed / "metadata.tsv")
     run_dir = run_study(cfg, run_name="fixed-run")
     assert (run_dir / "burrows").is_dir()
@@ -62,7 +62,7 @@ def test_runner_records_spacy_version_in_provenance(tmp_path: Path) -> None:
 
     import spacy
 
-    fed = Path("tests/fixtures/federalist")
+    fed = Path(__file__).parent / "fixtures" / "federalist"
     cfg = _write_study(tmp_path, fed, fed / "metadata.tsv")
     run_dir = run_study(cfg, run_name="spacy-ver-check")
 
