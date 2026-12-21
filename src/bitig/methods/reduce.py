@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import inspect
+
 from sklearn.decomposition import PCA
 from sklearn.manifold import MDS, TSNE
 
@@ -51,10 +53,12 @@ class MDSReducer(_ReducerBase):
     method_name = "mds"
 
     def __init__(self, **kwargs: object) -> None:
-        # Pin defaults that sklearn will change in 1.9/1.10, preserving current behaviour
-        # and silencing the transient FutureWarnings. Callers can override either.
+        # Pin the defaults sklearn used before 1.10, which has n_init=1 and
+        # init="classical_mds". `init` exists only from sklearn 1.8; older versions
+        # always start randomly. Callers can override either.
         kwargs.setdefault("n_init", 4)
-        kwargs.setdefault("init", "random")
+        if "init" in inspect.signature(MDS.__init__).parameters:
+            kwargs.setdefault("init", "random")
         super().__init__(**kwargs)
 
 
@@ -72,6 +76,13 @@ class UMAPReducer(_ReducerBase):
         if "random_state" in kwargs:
             kwargs.setdefault("n_jobs", 1)
         super().__init__(**kwargs)
+
+    def fit_transform(self, fm: FeatureMatrix) -> Result:
+        # umap-learn 0.6 announces a new default layout that gives different embeddings;
+        # pin the present one. Versions before 0.6 do not know the parameter.
+        if "compatibility_layout" in inspect.signature(self._impl).parameters:
+            self._kwargs.setdefault("compatibility_layout", True)
+        return super().fit_transform(fm)
 
     @property
     def _impl(self) -> type:  # type: ignore[override]

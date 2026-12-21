@@ -2,30 +2,30 @@
 
 from __future__ import annotations
 
+import warnings
 from typing import Any
 
 import numpy as np
-from sklearn.base import BaseEstimator, TransformerMixin
+from sklearn.base import BaseEstimator, TransformerMixin, clone
 from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import classification_report
-from sklearn.model_selection import (
-    LeaveOneGroupOut,
-    LeaveOneOut,
-    StratifiedKFold,
-    cross_val_predict,
-)
+from sklearn.model_selection import LeaveOneGroupOut, LeaveOneOut, StratifiedKFold
 from sklearn.pipeline import Pipeline
 from sklearn.svm import SVC
+from sklearn.utils import _safe_indexing
 
 from bitig.corpus import Corpus
 from bitig.features import FeatureMatrix
 from bitig.features.base import BaseFeatureExtractor
 
+# SVC(probability=True) is deprecated since scikit-learn 1.9 and removed in 1.11, hence the
+# upper bound in pyproject.toml. Its probabilities come from a separate internal calibration,
+# so their argmax can differ from `predict`.
 _ESTIMATORS = {
-    "logreg": lambda **kw: LogisticRegression(max_iter=2000, **kw),
-    "svm_linear": lambda **kw: SVC(kernel="linear", probability=True, **kw),
-    "svm_rbf": lambda **kw: SVC(kernel="rbf", probability=True, **kw),
+    "logreg": lambda **kw: LogisticRegression(**{"max_iter": 2000, **kw}),
+    "svm_linear": lambda **kw: SVC(kernel="linear", **{"probability": True, **kw}),
+    "svm_rbf": lambda **kw: SVC(kernel="rbf", **{"probability": True, **kw}),
     "rf": lambda **kw: RandomForestClassifier(**kw),
     "hgbm": lambda **kw: HistGradientBoostingClassifier(**kw),
 }
@@ -59,13 +59,30 @@ class FeatureTransformer(BaseEstimator, TransformerMixin):  # type: ignore[misc]
 
 
 def _is_degenerate_grouping(groups: np.ndarray, y: np.ndarray) -> bool:
-    """True when the groups are a one-to-one relabelling of the target classes.
+    """True when every target class occurs in only one group.
 
-    LeaveOneGroupOut then holds out every instance of a class, which is never in
-    training, so accuracy is ~0 by construction (audit P1.16).
+    That covers a one-to-one relabelling of the classes and any coarser grouping
+    (e.g. authors nested in nationalities). LeaveOneGroupOut then holds out every
+    instance of a class, which is never in training, so accuracy is ~0 by
+    construction (audit P1.16).
     """
     pairs = {(g, t) for g, t in zip(groups.tolist(), y.tolist(), strict=True)}
-    return len(pairs) == len(set(groups.tolist())) == len(set(y.tolist()))
+    return len(pairs) == len(set(y.tolist()))
+
+
+def _warn_if_folds_too_small(estimator: BaseEstimator, train_sizes: list[int]) -> None:
+    """hgbm needs ``2 * min_samples_leaf`` documents to split at all."""
+    if not isinstance(estimator, HistGradientBoostingClassifier):
+        return
+    needed = 2 * int(estimator.min_samples_leaf)
+    if min(train_sizes) < needed:
+        warnings.warn(
+            f"hgbm: the smallest training fold has {min(train_sizes)} documents, but "
+            f"min_samples_leaf={estimator.min_samples_leaf} allows no split below {needed}; "
+            "predictions there are constant. Lower min_samples_leaf or use another estimator",
+            UserWarning,
+            stacklevel=3,
+        )
 
 
 def cross_validate_bitig(
@@ -91,7 +108,7 @@ def cross_validate_bitig(
     cv_kind:
       - "stratified": StratifiedKFold(folds) — uses `seed` for the shuffle
       - "loao":       LeaveOneGroupOut (requires groups_from; deterministic).
-        Refused when the groups merely relabel the target classes.
+        Refused when every target class occurs in only one group.
       - "leave_one_text_out": LeaveOneOut (deterministic)
     """
     y = np.asarray(y)
@@ -117,10 +134,10 @@ def cross_validate_bitig(
         groups = np.asarray(groups_from)
         if _is_degenerate_grouping(groups, y):
             raise ValueError(
-                "cv_kind='loao' groups are a one-to-one relabelling of the classification "
-                "target: every held-out group is an unseen class, so accuracy is ~0 by "
-                "construction. Group by a different column (e.g. topic or source) or use "
-                "cv_kind='stratified'."
+                "cv_kind='loao': every class of the target occurs in only one group (the "
+                "groups are a relabelling or a coarsening of the target), so every held-out "
+                "class is unseen in training and accuracy is ~0 by construction. Group by a "
+                "different column (e.g. topic or source) or use cv_kind='stratified'."
             )
     elif cv_kind == "leave_one_text_out":
         cv = LeaveOneOut()
@@ -128,22 +145,46 @@ def cross_validate_bitig(
     else:
         raise ValueError(f"unknown cv_kind {cv_kind!r}")
 
-    preds = cross_val_predict(model, X, y, cv=cv, groups=groups)
-    report = classification_report(y, preds, output_dict=True, zero_division=0)
+    splits = list(cv.split(X, y, groups))
+    _warn_if_folds_too_small(estimator, [len(train) for train, _ in splits])
 
-    proba: np.ndarray | None = None
-    classes: np.ndarray | None = None
-    if hasattr(estimator, "predict_proba"):
+    # Same results as cross_val_predict, but each fold is fitted once for both
+    # predict and predict_proba.
+    all_classes = np.unique(y)
+    fold_preds: list[np.ndarray] = []
+    fold_probas: list[np.ndarray] = []
+    want_proba = hasattr(estimator, "predict_proba")
+    for train, test in splits:
+        fitted = clone(model).fit(_safe_indexing(X, train), y[train])
+        X_test = _safe_indexing(X, test)  # noqa: N806
+        fold_preds.append(fitted.predict(X_test))
+        if not want_proba:
+            continue
         try:
-            proba = cross_val_predict(model, X, y, cv=cv, groups=groups, method="predict_proba")
-            # cross_val_predict reorders class columns to match np.unique(y); recover.
-            classes = np.unique(y)
+            fold_proba = fitted.predict_proba(X_test)
+            if len(fitted.classes_) != len(all_classes):
+                warnings.warn(
+                    f"only {len(fitted.classes_)} of {len(all_classes)} classes are in a training "
+                    "fold; the missing ones get probability 0 there",
+                    RuntimeWarning,
+                    stacklevel=2,
+                )
+            # A class missing from the training fold gets a zero column.
+            aligned = np.zeros((len(test), len(all_classes)), dtype=fold_proba.dtype)
+            aligned[:, np.searchsorted(all_classes, fitted.classes_)] = fold_proba
+            fold_probas.append(aligned)
         except Exception:
             # Some estimators raise when predict_proba is unsupported under a given CV fold
             # configuration -- skip silently and let downstream calibration code handle the
             # missing-proba case.
-            proba = None
-            classes = None
+            want_proba = False
+
+    # Folds come in split order; put the rows back in corpus order.
+    order = np.argsort(np.concatenate([test for _, test in splits]))
+    preds = np.concatenate(fold_preds)[order]
+    report = classification_report(y, preds, output_dict=True, zero_division=0)
+    proba = np.concatenate(fold_probas)[order] if want_proba else None
+    classes = all_classes if want_proba else None
 
     return {
         "accuracy": float((preds == y).mean()),

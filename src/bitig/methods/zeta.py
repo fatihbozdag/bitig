@@ -4,8 +4,8 @@ Classical Zeta (Burrows 2007; Craig & Kinney 2009):
     zeta(w) = proportion_A(w) - proportion_B(w)
 where proportion_X(w) = (# documents in X containing w) / (# documents in X).
 
-Eder's variant (Eder 2017) adds Laplace smoothing so zero-count words don't explode under the
-logarithmic variants some authors use.
+``ZetaEder`` adds 0.5 to the document counts before the proportions are formed. It is not the
+``zeta.eder`` of the R package stylo, which scores (pA - pB) / (pA + pB); see the class docstring.
 """
 
 from __future__ import annotations
@@ -62,6 +62,8 @@ class _ZetaBase:
         if len(grouped) < 2:
             raise ValueError("Zeta requires at least two groups in corpus.groupby(group_by)")
 
+        if (self.group_a is None) != (self.group_b is None):
+            raise ValueError("pass both group_a and group_b, or neither")
         if self.group_a is None or self.group_b is None:
             # Take the two with most documents, deterministically.
             ordered = sorted(grouped.items(), key=lambda kv: (-len(kv[1]), kv[0]))
@@ -69,6 +71,14 @@ class _ZetaBase:
             label_b, docs_b = ordered[1]
         else:
             label_a, label_b = self.group_a, self.group_b
+            unknown = [label for label in (label_a, label_b) if label not in grouped]
+            if unknown:
+                raise ValueError(
+                    f"unknown group(s) {unknown!r} in {self.group_by!r}; "
+                    f"known: {sorted(grouped, key=str)}"
+                )
+            if label_a == label_b:
+                raise ValueError(f"group_a and group_b must differ; got {label_a!r} for both")
             docs_a = grouped[label_a]
             docs_b = grouped[label_b]
 
@@ -94,26 +104,35 @@ class _ZetaBase:
         proportion_b = {w: count_in_b.get(w, 0) / n_b for w in vocabulary}
         scores = self._score(count_in_a, count_in_b, n_a, n_b, vocabulary)
 
-        scored = sorted(scores.items(), key=lambda kv: kv[1])
         # Only include words with a directional preference for the group:
         # positive score → A-preferred, negative → B-preferred. Zero-score words are excluded
         # from both tables to avoid them leaking cross-group when vocabulary is small.
-        a_preferred = [kv for kv in reversed(scored) if kv[1] > 0]
-        b_preferred = [kv for kv in scored if kv[1] < 0]
+        # Ties are broken alphabetically: `vocabulary` is a set, so its order (and with it the
+        # top_k cut among tied words) would otherwise change with Python's string hash seed.
+        a_preferred = sorted(
+            (kv for kv in scores.items() if kv[1] > 0), key=lambda kv: (-kv[1], kv[0])
+        )
+        b_preferred = sorted(
+            (kv for kv in scores.items() if kv[1] < 0), key=lambda kv: (kv[1], kv[0])
+        )
         top_a = a_preferred[: self.top_k]
         top_b = b_preferred[: self.top_k]
 
+        # Explicit columns keep the table shape when a group has no preferred words.
+        columns = ["word", "zeta", "prop_a", "prop_b"]
         df_a = pd.DataFrame(
             [
                 {"word": w, "zeta": s, "prop_a": proportion_a[w], "prop_b": proportion_b[w]}
                 for w, s in top_a
-            ]
+            ],
+            columns=columns,
         )
         df_b = pd.DataFrame(
             [
                 {"word": w, "zeta": s, "prop_a": proportion_a[w], "prop_b": proportion_b[w]}
                 for w, s in top_b
-            ]
+            ],
+            columns=columns,
         )
         df_a.attrs["group"] = label_a
         df_b.attrs["group"] = label_b
@@ -147,17 +166,18 @@ class ZetaClassic(_ZetaBase):
 
 
 class ZetaEder(_ZetaBase):
-    """Eder 2017 variant with add-k (Laplace) smoothing on the per-group
-    document-occurrence counts:
+    """Zeta with add-k smoothing on the per-group document-occurrence counts:
 
         prop_X(w) = (count_X(w) + k) / (n_X + 2k),  k = 0.5
 
-    The +2k in the denominator is what makes this differ from classic Zeta —
-    smoothing the *counts* (not the already-divided proportions) shrinks rare
-    words toward 0.5 and keeps zero-count words from dominating the
-    logarithmic Zeta variants. With k applied to proportions and a unit
-    denominator the +k cancels in the difference, which is why the previous
-    implementation was silently identical to ``ZetaClassic``.
+    Smoothing the counts shrinks each proportion toward 0.5, more strongly in the
+    smaller group. The ranking therefore differs from ``ZetaClassic`` only when the
+    groups differ in size: for ``n_A == n_B == n`` every score is the classic score
+    times ``n / (n + 1)``.
+
+    Despite the name, this is not the formula of ``zeta.eder`` in the R package
+    stylo, which computes ``(prop_A - prop_B) / (prop_A + prop_B)`` and drops words
+    scoring +1 or -1. The two word lists are not comparable.
     """
 
     _K = 0.5

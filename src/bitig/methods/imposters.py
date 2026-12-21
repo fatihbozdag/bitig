@@ -9,7 +9,12 @@ aggregate score is the win fraction in [0, 1].
 Sampling the impostors per iteration (rather than always comparing against the
 whole author set) is the defining feature of *General* Impostors. The candidate
 must be nearer than every one of the ``m`` sampled impostors, so under no
-signal it wins with probability ``chance == 1/(1+m)``. The default
+signal it wins with probability ``chance == 1/(1+m)`` when every author has the
+same number of training documents. With unequal numbers that does not hold: a
+centroid averaged over many documents is less noisy than one built from few, so
+the document counts alone move the win rate away from ``chance`` (with
+``burrows``, toward the author with more documents). ``fit_transform`` warns in
+that case and records the counts on the Result. The default
 ``m = ceil(sqrt(pool))`` follows Kestemont et al. (2016) and bitig's
 ``forensic.verify.GeneralImpostors``; the earlier default of one impostor put
 chance at 0.5 and the 0.5 threshold exactly on it, so unrelated authors were
@@ -32,30 +37,16 @@ from the MFW vocabulary and z-score statistics so frequencies do not leak.
 from __future__ import annotations
 
 import math
+import warnings
+from collections import Counter
 
 import numpy as np
 import pandas as pd
 
 from bitig.corpus import Corpus
 from bitig.features.mfw import MFWExtractor
-from bitig.methods.delta import (
-    ArgamonLinearDelta,
-    BurrowsDelta,
-    CosineDelta,
-    EderDelta,
-    EderSimpleDelta,
-    QuadraticDelta,
-)
+from bitig.methods.delta import DELTA_VARIANTS
 from bitig.result import Result
-
-_BASE_DELTA: dict[str, type] = {
-    "burrows": BurrowsDelta,
-    "cosine": CosineDelta,
-    "argamon_linear": ArgamonLinearDelta,
-    "quadratic": QuadraticDelta,
-    "eder": EderDelta,
-    "eder_simple": EderSimpleDelta,
-}
 
 
 class GeneralImposters:
@@ -81,7 +72,8 @@ class GeneralImposters:
     impostor_n : int, optional
         Impostors sampled per iteration from the pool (capped at the pool
         size). Default ``ceil(sqrt(pool))``. The candidate must be nearer than
-        all of them, so ``chance == 1/(1+impostor_n)`` (reported on the Result).
+        all of them, so ``chance == 1/(1+impostor_n)`` (reported on the Result;
+        holds for equal numbers of training documents per author).
     base_delta : str
         Distance kernel; one of `burrows`, `cosine`, `argamon_linear`,
         `quadratic`, `eder`, `eder_simple`.
@@ -114,8 +106,8 @@ class GeneralImposters:
         threshold: float | None = None,
         seed: int = 42,
     ) -> None:
-        if base_delta not in _BASE_DELTA:
-            raise ValueError(f"unknown base_delta {base_delta!r} (known: {sorted(_BASE_DELTA)})")
+        if base_delta not in DELTA_VARIANTS:
+            raise ValueError(f"unknown base_delta {base_delta!r} (known: {sorted(DELTA_VARIANTS)})")
         if not target_ids:
             raise ValueError("general_imposters requires at least one target_id")
         if not (0.0 < feature_frac <= 1.0):
@@ -150,6 +142,10 @@ class GeneralImposters:
             raise ValueError(
                 f"none of target_ids {self.target_ids!r} match documents in the corpus"
             )
+        # A misspelt questioned document would otherwise stay in the training set.
+        missing = sorted(target_set - {d.id for d in target_docs})
+        if missing:
+            raise ValueError(f"target_ids not found in the corpus: {missing}")
 
         train_corpus = Corpus(documents=train_docs, language=corpus.language)
         mfw = MFWExtractor(n=self.mfw_n, scale="zscore", lowercase=self.lowercase)
@@ -166,11 +162,24 @@ class GeneralImposters:
                 "general_imposters needs at least 2 distinct authors in the training corpus"
             )
 
+        # `chance` and the default threshold assume equally noisy centroids, which
+        # needs the same number of training documents for every author.
+        n_docs_per_author = dict(sorted(Counter(str(a) for a in y_train.tolist()).items()))
+        unbalanced = len(set(n_docs_per_author.values())) > 1
+        if unbalanced:
+            warnings.warn(
+                "general_imposters: authors have different numbers of training documents "
+                f"({n_docs_per_author}); the score then depends on these counts and `chance` "
+                "is not the no-signal win rate",
+                UserWarning,
+                stacklevel=2,
+            )
+
         # Project each target into the training MFW space (relative frequency
         # by document length, z-scored with training statistics).
         target_vectors = [mfw.project_tokens(mfw.tokenise(doc.text)) for doc in target_docs]
 
-        delta_cls = _BASE_DELTA[self.base_delta]
+        delta_cls = DELTA_VARIANTS[self.base_delta]
         rng = np.random.default_rng(self.seed)
         n_features = x_train.shape[1]
         k = max(1, round(n_features * self.feature_frac))
@@ -252,6 +261,7 @@ class GeneralImposters:
                 "chance": float(chance),
                 "impostors_per_iter": int(m),
                 "scores": {row["target_id"]: row["score"] for row in rows},
+                **({"training_documents_per_author": n_docs_per_author} if unbalanced else {}),
             },
             tables=[table],
         )

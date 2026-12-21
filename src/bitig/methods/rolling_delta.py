@@ -19,24 +19,8 @@ import pandas as pd
 
 from bitig.corpus import Corpus
 from bitig.features.mfw import MFWExtractor
-from bitig.methods.delta import (
-    ArgamonLinearDelta,
-    BurrowsDelta,
-    CosineDelta,
-    EderDelta,
-    EderSimpleDelta,
-    QuadraticDelta,
-)
+from bitig.methods.delta import DELTA_VARIANTS
 from bitig.result import Result
-
-_BASE_DELTA: dict[str, type] = {
-    "burrows": BurrowsDelta,
-    "cosine": CosineDelta,
-    "argamon_linear": ArgamonLinearDelta,
-    "quadratic": QuadraticDelta,
-    "eder": EderDelta,
-    "eder_simple": EderSimpleDelta,
-}
 
 
 class RollingDelta:
@@ -73,12 +57,14 @@ class RollingDelta:
         mfw_n: int = 200,
         lowercase: bool = True,
     ) -> None:
-        if base_delta not in _BASE_DELTA:
-            raise ValueError(f"unknown base_delta {base_delta!r} (known: {sorted(_BASE_DELTA)})")
+        if base_delta not in DELTA_VARIANTS:
+            raise ValueError(f"unknown base_delta {base_delta!r} (known: {sorted(DELTA_VARIANTS)})")
         if not target_ids:
             raise ValueError("rolling_delta requires at least one target_id")
         if window_size < 1:
             raise ValueError("window_size must be >= 1")
+        if step is not None and step < 1:
+            raise ValueError("step must be >= 1")
         self.target_ids = list(target_ids)
         self.group_by = group_by
         self.window_size = int(window_size)
@@ -99,6 +85,10 @@ class RollingDelta:
             raise ValueError(
                 f"none of target_ids {self.target_ids!r} match documents in the corpus"
             )
+        # A misspelt questioned document would otherwise stay in the training set.
+        missing = sorted(target_set - {d.id for d in target_docs})
+        if missing:
+            raise ValueError(f"target_ids not found in the corpus: {missing}")
 
         train_corpus = Corpus(documents=train_docs, language=corpus.language)
         mfw = MFWExtractor(n=self.mfw_n, scale="zscore", lowercase=self.lowercase)
@@ -107,7 +97,7 @@ class RollingDelta:
         y_train = np.array(train_corpus.metadata_column(self.group_by))
         if any(v is None for v in y_train):
             raise ValueError(f"some training documents lack metadata column {self.group_by!r}")
-        clf = _BASE_DELTA[self.base_delta]().fit(train_fm, y_train)
+        clf = DELTA_VARIANTS[self.base_delta]().fit(train_fm, y_train)
         authors = [str(a) for a in clf.classes_]
 
         # Windows are projected with the training vocabulary and z-score statistics.

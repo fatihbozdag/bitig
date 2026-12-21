@@ -89,6 +89,8 @@ def log_lr_from_probs_with_priors(
     probs = np.asarray(probs, dtype=float)
     if not np.all((probs >= 0) & (probs <= 1)):
         raise ValueError("probs must lie in [0, 1]")
+    if base <= 1.0:
+        raise ValueError("base must be > 1")
     clipped = np.clip(probs, eps, 1.0 - eps)
     posterior_odds = clipped / (1.0 - clipped)
     prior_odds = prior_target / (1.0 - prior_target)
@@ -152,6 +154,12 @@ class CalibratedScorer:
         unique_y = np.unique(y)
         if not (len(unique_y) == 2 and set(unique_y.tolist()) <= {0, 1}):
             raise ValueError(f"y must be binary with labels in {{0, 1}}; got {unique_y.tolist()}")
+        n_nontarget, n_target = np.bincount(y.astype(int), minlength=2).tolist()
+        if min(n_target, n_nontarget) < 2:
+            raise ValueError(
+                "calibration requires at least 2 trials per class "
+                f"(got {n_target} target, {n_nontarget} non-target)"
+            )
 
         if self.method == "platt":
             lr = LogisticRegression(solver="lbfgs", max_iter=1000)
@@ -160,8 +168,6 @@ class CalibratedScorer:
             self.prior_target_ = float(np.mean(y.astype(int)))
         else:
             y_int = y.astype(int)
-            n_target = int(y_int.sum())
-            n_nontarget = int(y_int.size - n_target)
             if min(n_target, n_nontarget) < ISOTONIC_MIN_PER_CLASS:
                 raise ValueError(
                     f"isotonic calibration needs at least {ISOTONIC_MIN_PER_CLASS} trials per "

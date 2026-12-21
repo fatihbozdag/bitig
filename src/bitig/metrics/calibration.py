@@ -13,8 +13,11 @@ Three quantities live here:
 - `expected_calibration_error` (ECE) -- weighted mean of
   |confidence - accuracy| across bins, in [0, 1]; lower is better.
 - `brier_score` -- multi-class Brier (mean squared error between
-  one-hot targets and predicted probabilities), in [0, n_classes];
-  lower is better.
+  one-hot targets and predicted probabilities), in [0, 2]; lower
+  is better. For two classes it is exactly twice `bitig.forensic.metrics.brier`.
+
+`expected_calibration_error` bins the confidence of the predicted class, whereas
+`bitig.forensic.metrics.ece` bins P(target), so the two differ on the same trials.
 """
 
 from __future__ import annotations
@@ -72,7 +75,7 @@ def calibration_curve(
     correct = (pred == y_true).astype(float)
 
     bin_edges = np.linspace(0.0, 1.0, n_bins + 1)
-    # `np.digitize` with right=True puts boundary values into the lower bin,
+    # `np.digitize` with right=False puts boundary values into the upper bin,
     # matching the [a, b) convention except for the last bin which is [a, b].
     bin_idx = np.clip(np.digitize(confidence, bin_edges[1:-1], right=False), 0, n_bins - 1)
 
@@ -111,8 +114,9 @@ def expected_calibration_error(
         return float("nan")
     weights = curve.counts / total
     gap = np.abs(curve.mean_confidence - curve.accuracy)
-    # Empty bins contribute zero (their NaN gap times weight 0).
-    return float(np.nansum(weights * np.where(curve.counts > 0, gap, 0.0)))
+    # Empty bins contribute zero. A NaN probability makes the ECE NaN; it must not be
+    # skipped, since dropping its bin would read as good calibration.
+    return float(np.sum(weights * np.where(curve.counts > 0, gap, 0.0)))
 
 
 def brier_score(
