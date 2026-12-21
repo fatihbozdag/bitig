@@ -1,8 +1,8 @@
 """Bootstrap consensus trees (Eder 2017).
 
-Iterate MFW bands x replicates -> Burrows Delta -> Ward linkage -> extract clades. Each
-replicate subsamples documents, so a tree only shows the clades of the documents it
-contains. A clade's support is therefore the fraction of trees **containing all of its
+Iterate MFW bands x replicates -> z-scored MFW -> Ward linkage (Euclidean distances) ->
+extract clades. Each replicate subsamples documents, so a tree only shows the clades of the
+documents it contains. A clade's support is therefore the fraction of trees **containing all of its
 members** in which it appears as a clade (audit 2026-09-26 P2: dividing by every tree,
 and counting the whole-subsample root as a clade, misstated support). Clades with support
 strictly greater than ``support_threshold`` (majority rule: > 0.5) form the consensus,
@@ -11,9 +11,11 @@ emitted as Newick.
 
 from __future__ import annotations
 
+import re
 from collections import Counter, defaultdict
 from typing import Any
 
+import numpy as np
 from scipy.cluster.hierarchy import linkage, to_tree
 
 from bitig.corpus import Corpus
@@ -56,18 +58,21 @@ class BootstrapConsensus:
         tree_leaf_sets: list[frozenset[str]] = []
         total_dendrograms = 0
 
+        # Tokenising dominates the run time, and every replicate reuses the same texts,
+        # so each document is counted once.
+        tokenise = MFWExtractor(lowercase=True).tokenise
+        doc_tokens = [Counter(tokenise(d.text)) for d in corpus.documents]
+
         for band in self.mfw_bands:
             for _ in range(self.replicates):
                 idx = rng.choice(n_docs, size=max(2, int(n_docs * self.subsample)), replace=False)
-                subsample_corpus = Corpus(documents=[corpus.documents[int(i)] for i in idx])
-                subsample_ids = [d.id for d in subsample_corpus.documents]
+                subsample_ids = [doc_ids[int(i)] for i in idx]
 
-                mfw = MFWExtractor(n=band, min_df=2, scale="zscore", lowercase=True)
-                fm = mfw.fit_transform(subsample_corpus)
-                if fm.X.shape[1] == 0:
+                X = _zscored_mfw([doc_tokens[int(i)] for i in idx], n=band, min_df=2)  # noqa: N806
+                if X.shape[1] == 0:
                     continue  # No MFW survived culling; skip this replicate.
 
-                Z = linkage(fm.X, method="ward")  # noqa: N806
+                Z = linkage(X, method="ward")  # noqa: N806
                 tree = to_tree(Z, rd=False)  # type: ignore[arg-type]
 
                 leaf_set = frozenset(subsample_ids)
@@ -106,6 +111,29 @@ class BootstrapConsensus:
         )
 
 
+def _zscored_mfw(doc_tokens: list[Counter[str]], *, n: int, min_df: int) -> np.ndarray:
+    """The matrix of ``MFWExtractor(n=n, min_df=min_df, scale="zscore")`` from token counts.
+
+    Kept equal to the extractor (same vocabulary order, same arithmetic) by
+    ``tests/methods/test_audit3_methods.py``.
+    """
+    total: Counter[str] = Counter()
+    doc_freq: Counter[str] = Counter()
+    for counts in doc_tokens:
+        total.update(counts)
+        doc_freq.update(counts.keys())
+    candidates = [tok for tok in total if doc_freq[tok] >= min_df]
+    candidates.sort(key=lambda t: (-total[t], t))
+    vocabulary = candidates[:n]
+
+    raw = np.array([[c[tok] for tok in vocabulary] for c in doc_tokens], dtype=float)
+    lengths = np.array([c.total() or 1 for c in doc_tokens], dtype=float)
+    rel = raw / lengths[:, None]
+    stds = rel.std(axis=0, ddof=0)
+    stds[stds == 0] = 1.0
+    return (rel - rel.mean(axis=0)) / stds  # type: ignore[no-any-return]
+
+
 def _extract_clades(node: Any, leaf_ids: list[str]) -> list[list[str]]:
     """Return every internal node's leaf-ID set."""
     if node.is_leaf():
@@ -125,6 +153,13 @@ def _leaves_of(node: Any, leaf_ids: list[str]) -> list[str]:
     return _leaves_of(node.left, leaf_ids) + _leaves_of(node.right, leaf_ids)
 
 
+def _newick_label(label: str) -> str:
+    """Quote a label that contains characters with a meaning in Newick."""
+    if re.search(r"[\s()\[\]{}:;,']", label):
+        return "'" + label.replace("'", "''") + "'"
+    return label
+
+
 def _build_newick(leaves: list[str], clades_with_support: dict[frozenset[str], float]) -> str:
     """Build a Newick string where internal branches are annotated with support values.
 
@@ -133,7 +168,7 @@ def _build_newick(leaves: list[str], clades_with_support: dict[frozenset[str], f
     a flat polytomy at the root.
     """
     ordered = sorted(clades_with_support.items(), key=lambda kv: (-len(kv[0]), sorted(kv[0])))
-    clade_children: dict[frozenset[str], list[frozenset[str] | str]] = defaultdict(list)
+    clade_children: dict[frozenset[str], list[frozenset[str]]] = defaultdict(list)
 
     # Build containment tree: each clade's direct children are the largest sub-clades it contains
     # that haven't been parented elsewhere.
@@ -155,15 +190,16 @@ def _build_newick(leaves: list[str], clades_with_support: dict[frozenset[str], f
     def render(clade: frozenset[str]) -> str:
         child_clades = clade_children.get(clade, [])
         child_leaves = clade - frozenset().union(*child_clades) if child_clades else clade
-        parts = [render(c) for c in child_clades] + sorted(child_leaves)  # type: ignore[arg-type]
+        parts = [render(c) for c in child_clades]
+        parts += [_newick_label(leaf) for leaf in sorted(child_leaves)]
         return "(" + ",".join(parts) + f"){clades_with_support[clade]:.2f}"
 
     top = [c for c in clade_list if c not in placed]
     if not top:
         # All leaves flat at root.
-        return "(" + ",".join(sorted(remaining_leaves)) + ");"
+        return "(" + ",".join(_newick_label(leaf) for leaf in sorted(remaining_leaves)) + ");"
 
     covered = frozenset().union(*top)
     stray = remaining_leaves - covered
-    rendered_tops = [render(c) for c in top] + sorted(stray)
+    rendered_tops = [render(c) for c in top] + [_newick_label(leaf) for leaf in sorted(stray)]
     return "(" + ",".join(rendered_tops) + ");"

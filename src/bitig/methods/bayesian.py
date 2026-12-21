@@ -16,6 +16,7 @@ differ systematically in a stylistic feature (e.g., L2 vs. native function-word 
 
 from __future__ import annotations
 
+import warnings
 from typing import Any
 
 import numpy as np
@@ -81,7 +82,7 @@ def _checked_counts(X: FeatureMatrix | np.ndarray) -> np.ndarray:  # noqa: N803
         raise ValueError(
             "BayesianAuthorshipAttributor requires non-negative count features, but the "
             "input contains negative values (it looks z-scored / mean-centred). Build the "
-            "feature with scale='none' or scale='l1' — e.g. MFWExtractor(scale='none')."
+            "feature from raw counts, e.g. MFWExtractor(scale='none')."
         )
     return counts
 
@@ -89,9 +90,11 @@ def _checked_counts(X: FeatureMatrix | np.ndarray) -> np.ndarray:  # noqa: N803
 class BayesianAuthorshipAttributor(ClassifierMixin, BaseEstimator):
     """Wallace-Mosteller-style Bayesian authorship attribution.
 
-    Expects non-negative count-valued features (raw word counts or equivalent), e.g.
-    ``MFWExtractor(scale="none")``. Negative (z-scored) or NaN input is rejected in
-    ``fit`` and in ``predict`` / ``predict_proba`` / ``decision_function``.
+    Expects non-negative count-valued features, i.e. raw word counts, e.g.
+    ``MFWExtractor(scale="none")``. Relative frequencies (``scale="l1"``) are accepted but
+    swamped by the prior: each row then carries a total mass of only 1. Negative
+    (z-scored) or NaN input is rejected in ``fit`` and in ``predict`` /
+    ``predict_proba`` / ``decision_function``.
     """
 
     def __init__(self, *, prior_alpha: float = 1.0) -> None:
@@ -192,6 +195,16 @@ class HierarchicalGroupComparison:
         groups_arr = np.asarray(groups)
         if len(y_arr) != len(groups_arr) or len(y_arr) != X.shape[0]:
             raise ValueError("y, groups, and fm must all have the same length along axis 0")
+        # PyMC would impute the observations of a column with a NaN and return a posterior
+        # that is little more than the prior.
+        bad = ~np.isfinite(X.astype(float))
+        if bad.any():
+            bad_features = [fm.feature_names[j] for j in np.flatnonzero(bad.any(axis=0))]
+            bad_docs = [fm.document_ids[i] for i in np.flatnonzero(bad.any(axis=1))]
+            raise ValueError(
+                f"HierarchicalGroupComparison: non-finite values in feature(s) {bad_features} "
+                f"for document(s) {bad_docs}"
+            )
 
         unique_groups = np.unique(groups_arr)
         unique_authors = np.unique(y_arr)
@@ -235,6 +248,14 @@ class HierarchicalGroupComparison:
                     progressbar=False,
                     return_inferencedata=True,
                 )
+            divergences = int(np.asarray(trace.sample_stats["diverging"]).sum())
+            if divergences:
+                warnings.warn(
+                    f"HierarchicalGroupComparison: {divergences} divergent transitions for "
+                    f"feature {fm.feature_names[col]!r}; the posterior may be unreliable",
+                    UserWarning,
+                    stacklevel=2,
+                )
             summary = az.summary(trace, var_names=["mu_group", "sigma_group"])
             results.append(
                 {
@@ -243,6 +264,8 @@ class HierarchicalGroupComparison:
                     "groups": list(unique_groups),
                     # mu_group is in SD units of the feature; original = mean + sd * mu.
                     "standardisation": {"mean": col_mean, "sd": col_sd},
+                    # Over all chains; anything above 0 means the sampler had trouble.
+                    "divergences": divergences,
                 }
             )
         return {"results": results}

@@ -5,9 +5,10 @@ binary ground truth (1 = target / same-author trial, 0 = non-target / different-
 These are the metrics forensic journals and courtroom gatekeeping (Daubert, *R v T*) expect
 above and beyond raw accuracy.
 
-``compute_pan_report`` bundles the full PAN-style evaluation suite (AUC, c@1, F0.5u,
-Brier, ECE, optional C_llr) behind one call, matching the metric menu used in the PAN
-shared-task overviews since Stamatatos et al. (2014).
+``compute_pan_report`` bundles AUC, c@1, F0.5u, Brier, ECE and an optional C_llr behind one
+call. AUC, c@1 and F0.5u are computed as in the PAN verification evaluators. ``brier`` is the
+loss (0 = perfect), whereas the PAN 2022 evaluator reports its complement ``1 - brier``. The
+evaluators' F1 and overall mean are not included; ECE and C_llr are not PAN metrics.
 
 References
 ----------
@@ -87,6 +88,8 @@ def ece(probs: np.ndarray, y: np.ndarray, *, n_bins: int = 10) -> float:
 
     Zero indicates perfect calibration (empirical frequency matches predicted probability in
     every bin). Typical forensic thresholds: ECE < 0.05 is considered well-calibrated.
+    Trials are binned by P(target), not by the confidence of the predicted class as in
+    ``bitig.metrics.calibration.expected_calibration_error``.
 
     Parameters
     ----------
@@ -99,10 +102,7 @@ def ece(probs: np.ndarray, y: np.ndarray, *, n_bins: int = 10) -> float:
     """
     probs = np.asarray(probs, dtype=float)
     y = np.asarray(y, dtype=float)
-    if probs.shape != y.shape:
-        raise ValueError("probs and y must have the same shape")
-    if not np.all((probs >= 0) & (probs <= 1)):
-        raise ValueError("probs must lie in [0, 1]")
+    _check_trials(probs, y, "ece")
     if n_bins < 1:
         raise ValueError("n_bins must be >= 1")
 
@@ -117,19 +117,19 @@ def ece(probs: np.ndarray, y: np.ndarray, *, n_bins: int = 10) -> float:
         bin_acc = float(y[in_bin].mean())
         bin_conf = float(probs[in_bin].mean())
         err += (in_bin.sum() / total) * abs(bin_acc - bin_conf)
-    return err
+    return float(err)
 
 
 def brier(probs: np.ndarray, y: np.ndarray) -> float:
     """Brier score (mean squared error between predicted probability and binary label).
 
     Zero = perfect probabilistic prediction; 0.25 = uninformed (all probs = 0.5); 1.0 = worst
-    possible (confident-wrong on every trial).
+    possible (confident-wrong on every trial). ``bitig.metrics.calibration.brier_score`` sums
+    over both classes and is exactly twice this value for the same binary trials.
     """
     probs = np.asarray(probs, dtype=float)
     y = np.asarray(y, dtype=float)
-    if probs.shape != y.shape:
-        raise ValueError("probs and y must have the same shape")
+    _check_trials(probs, y, "brier")
     return float(np.mean((probs - y) ** 2))
 
 
@@ -137,10 +137,12 @@ def tippett(log_lrs: np.ndarray, y: np.ndarray) -> dict[str, np.ndarray]:
     """Tippett-plot data: cumulative proportion of target and non-target trials at or above
     each threshold.
 
-    The classical forensic visualisation: plot both CDFs together on a log-LR x-axis.
-    - The target CDF should accumulate at high log-LR (right of zero).
-    - The non-target CDF should accumulate at low log-LR (left of zero).
-    - Where they cross is an empirical equal-error threshold.
+    The classical forensic visualisation: plot both curves together on a log-LR x-axis. Both
+    are survival functions, P(log-LR ≥ t), despite the ``_cdf`` in the key names.
+    - The target curve should stay high until large log-LR (right of zero).
+    - The non-target curve should fall off at low log-LR (left of zero).
+    - The empirical equal-error threshold is where the miss rate ``1 - target_cdf`` equals the
+      false-alarm rate ``nontarget_cdf``; the two curves themselves do not cross there.
 
     Returns
     -------
@@ -205,7 +207,7 @@ def _non_answers(probs: np.ndarray, margin: float) -> np.ndarray:
     """PAN non-answers: ``|p - 0.5| <= margin`` (``margin == 0`` → exactly 0.5)."""
     if margin < 0:
         raise ValueError("unanswered_margin must be >= 0")
-    return np.abs(probs - 0.5) <= margin
+    return np.asarray(np.abs(probs - 0.5) <= margin)
 
 
 def _check_trials(probs: np.ndarray, y: np.ndarray, name: str) -> None:
@@ -278,8 +280,9 @@ class PANReport:
     """Bundled PAN-style evaluation summary for a verification system.
 
     All metrics are computed over binary (same-author / different-author) trials. ``cllr_bits``
-    requires log-LR inputs and so is optional — set when available. Fields match the metric
-    menu reported in PAN verification-task overviews (Stamatatos et al. 2014 onward).
+    requires log-LR inputs and so is optional — set when available. ``brier`` is the loss
+    (0 = perfect); the PAN 2022 evaluator reports ``1 - brier``. PAN's F1 and overall mean
+    are not included.
     """
 
     auc: float
@@ -313,7 +316,7 @@ def compute_pan_report(
     c_at_1_margin: float = 0.0,
     f05u_margin: float = 0.0,
 ) -> PANReport:
-    """Run the full PAN evaluation suite on one set of trials.
+    """Compute every ``PANReport`` metric on one set of trials.
 
     Parameters
     ----------
