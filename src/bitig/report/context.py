@@ -84,6 +84,10 @@ class ReportContext(BaseModel):
     custody_log: list[CustodyLogEntry] = Field(default_factory=list)
     forked_from: str | None = None  # one-line description of the parent case
     provenance: ProvenanceFooter | None = None
+    # Drafts only: set when the results do not belong to the current case state.
+    stale_run_note: str | None = None
+    # Methods of the run that the report does not describe, and failed ones.
+    run_notes: list[str] = Field(default_factory=list)
 
     signed: bool = False
     signed_at: str | None = None
@@ -108,6 +112,11 @@ class ReportContext(BaseModel):
     hypothesis: str | None = None
     methods_paragraph: str | None = None
     data_availability: str | None = None
+    # Delta / bayesian: (document, registered role, candidate) rows.
+    candidate_rows: list[tuple[str, str, str]] = Field(default_factory=list)
+    candidate_note: str | None = None
+    # Zeta: (group, [(word, zeta), ...]) for both groups.
+    zeta_words: list[tuple[str, list[tuple[str, str]]]] = Field(default_factory=list)
 
 
 __all__ = [

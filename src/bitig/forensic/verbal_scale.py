@@ -25,6 +25,7 @@ rounded string (audit P1.11): rounding can push a value across a boundary.
 from __future__ import annotations
 
 import math
+import numbers
 from typing import Any
 
 # Strength bands keyed on the LR's order of magnitude m = max(LR, 1/LR) >= 1.
@@ -37,6 +38,10 @@ LR_LADDER: list[tuple[str, float, float]] = [
     ("very strong support", 10000.0, 1_000_000.0),
     ("extremely strong support", 1_000_000.0, math.inf),
 ]
+
+# Largest |log10 LR| turned into an LR. 10**x overflows a float beyond 308 and
+# underflows to 0 below -323; both would lose the evidence or its direction.
+MAX_ABS_LOG_LR = 300.0
 
 # Direction → the proposition phrase used in a verbal statement.
 _PROPOSITION = {
@@ -116,21 +121,26 @@ def lr_from_values(values: dict[str, Any]) -> float | None:
     Prefers ``lr``; otherwise derives it from ``log_lr`` (``10**log_lr``).
     Returns ``None`` when no calibrated LR is present — e.g. a General
     Impostors win-fraction — so callers never present a non-LR as an LR
-    (audit P1.10). NaN / non-positive is treated as absent.
+    (audit P1.10). NaN / non-positive is treated as absent. ``log_lr`` is
+    clamped to ±``MAX_ABS_LOG_LR``, which keeps the rung and the direction;
+    display such an LR with :func:`bitig.report.scalars.fmt_lr`.
     """
     if "lr" in values and _is_number(values["lr"]):
         return _as_lr(values["lr"])
     if "log_lr" in values and _is_number(values["log_lr"]):
-        return _as_lr(10.0 ** float(values["log_lr"]))
+        log_lr = float(values["log_lr"])
+        return _as_lr(10.0 ** max(-MAX_ABS_LOG_LR, min(MAX_ABS_LOG_LR, log_lr)))
     return None
 
 
 def _is_number(x: Any) -> bool:
-    return isinstance(x, (int, float)) and not isinstance(x, bool) and not math.isnan(float(x))
+    # numbers.Real covers the numpy scalars; np.bool_ is not registered as one.
+    return isinstance(x, numbers.Real) and not isinstance(x, bool) and not math.isnan(float(x))
 
 
 __all__ = [
     "LR_LADDER",
+    "MAX_ABS_LOG_LR",
     "ladder_rows",
     "lr_direction",
     "lr_from_values",

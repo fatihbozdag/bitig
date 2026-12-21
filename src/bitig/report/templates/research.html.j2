@@ -45,6 +45,7 @@
   }
   .signed { color: #2f7a2f; }
   .draft { color: #b97400; }
+  .stale { background: #fff3d6; border-left: 4px solid #b97400; padding: 0.6em 1em; }
 </style>
 </head>
 <body>
@@ -65,6 +66,10 @@
   case hash: {{ case_state_hash[:12] }}…
 </p>
 
+{% if stale_run_note %}
+<p class="stale"><strong>Results out of date.</strong> {{ stale_run_note }}</p>
+{% endif %}
+
 {% if research_question or hypothesis %}
 <h2>Research question</h2>
 {% if research_question %}<p>{{ research_question }}</p>{% endif %}
@@ -73,15 +78,11 @@
 
 {% if headline_scalars %}
 <h2>Headline result</h2>
-<div style="display: flex; gap: 2em; align-items: flex-start;">
+<div>
   {% set primary = headline_scalars[0] %}
   <div class="headline-card">
     <div class="label">{{ primary.label }}</div>
     <div class="value">{{ primary.value }}</div>
-  </div>
-  <div>
-    <h3 style="margin-top: 0;">Method context</h3>
-    <p>{{ methods_paragraph or "Result derived via the configured recipe; see the Findings step for figures and additional scalars." }}</p>
   </div>
 </div>
 {% if headline_scalars|length > 1 %}
@@ -92,6 +93,33 @@
 {% endif %}
 {% endif %}
 
+{% if candidate_rows %}
+<h2>Nearest candidate per document</h2>
+<table>
+  <tr><th>document</th><th>role</th><th>nearest candidate (uncalibrated)</th></tr>
+  {% for doc_id, role, candidate in candidate_rows %}
+  <tr><td>{{ doc_id }}</td><td>{{ role }}</td><td>{{ candidate }}</td></tr>
+  {% endfor %}
+</table>
+<p class="muted">{{ candidate_note }}</p>
+{% endif %}
+
+{% if zeta_words %}
+<h2>Top Zeta words</h2>
+<table>
+  <tr><th>preferred by</th><th>words (Zeta score)</th></tr>
+  {% for group, words in zeta_words %}
+  <tr><td>{{ group }}</td><td>{% for word, zeta in words %}{{ word }} ({{ zeta }}){% if not loop.last %}, {% endif %}{% else %}—{% endfor %}</td></tr>
+  {% endfor %}
+</table>
+{% endif %}
+
+{% if run_notes %}
+<h2>Other methods in this run</h2>
+{% for note in run_notes %}<p>{{ note }}</p>
+{% endfor %}
+{% endif %}
+
 <div class="two-col">
   <div>
     <h2>Methods</h2>
@@ -99,16 +127,16 @@
   </div>
   <div>
     <h2>Data availability &amp; citations</h2>
-    <p>{{ data_availability or "Citations and data availability wire into CITATION.cff and the registered corpora provenance; the polish pass for the report-renderer split will populate this section automatically." }}</p>
+    {% if data_availability %}<p>{{ data_availability }}</p>{% endif %}
     {% if chain_of_custody %}
     <h3>Registered evidence</h3>
     <table>
-      <tr><th>role</th><th>document</th><th>tokens</th></tr>
+      <tr><th>role</th><th>document</th><th>tokens</th><th>sha256</th></tr>
       {% for e in chain_of_custody %}
         {% if e.role == "control" %}
-        <tr><td>{{ e.role }}</td><td>{{ e.label }} <span class="muted">(corpus, n_docs={{ e.n_docs }}; not used by the analysis)</span></td><td>—</td></tr>
+        <tr><td>{{ e.role }}</td><td>{{ e.label }} <span class="muted">(corpus, n_docs={{ e.n_docs }}; not used by the analysis)</span></td><td>—</td><td class="mono muted">—</td></tr>
         {% else %}
-        <tr><td>{{ e.role }}</td><td>{{ e.label }}</td><td>{{ e.tokens }}</td></tr>
+        <tr><td>{{ e.role }}</td><td>{{ e.label }}</td><td>{{ e.tokens }}</td><td class="mono">{{ e.sha256[:12] }}…</td></tr>
         {% endif %}
       {% endfor %}
     </table>
