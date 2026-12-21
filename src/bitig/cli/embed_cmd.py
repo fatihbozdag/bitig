@@ -6,7 +6,10 @@ from pathlib import Path
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 
+from bitig.cli._common import fail
+from bitig.features.embeddings import SentenceEmbeddingExtractor
 from bitig.io import load_corpus
 
 console = Console()
@@ -23,12 +26,12 @@ def embed_command(
 ) -> None:
     """Embed a corpus with a sentence-transformer model and save the matrix to parquet."""
     try:
-        from bitig.features.embeddings import SentenceEmbeddingExtractor
+        ex = SentenceEmbeddingExtractor(model=model, pool=pool)  # type: ignore[arg-type]
     except ImportError as exc:
-        console.print(f"[red]error:[/red] {exc}")
-        raise typer.Exit(code=1) from exc
+        fail(exc)
     corpus = load_corpus(path, metadata=metadata)
-    ex = SentenceEmbeddingExtractor(model=model, pool=pool)  # type: ignore[arg-type]
     fm = ex.fit_transform(corpus)
     fm.as_dataframe().to_parquet(output)
-    console.print(f"[green]wrote[/green] {output} ({fm.X.shape[0]} docs x {fm.n_features} dims)")
+    console.print(
+        f"[green]wrote[/green] {escape(str(output))} ({fm.X.shape[0]} docs x {fm.n_features} dims)"
+    )

@@ -7,7 +7,9 @@ from pathlib import Path
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 
+from bitig.cli._common import fail
 from bitig.viz.style import apply_publication_style
 
 console = Console()
@@ -22,11 +24,13 @@ def plot_command(
     apply_publication_style(dpi=dpi)
     rj = result_dir / "result.json"
     if not rj.is_file():
-        console.print(f"[red]error:[/red] {rj} not found")
-        raise typer.Exit(code=1)
-    data = json.loads(rj.read_text(encoding="utf-8"))
+        fail(f"{rj} not found")
+    try:
+        data = json.loads(rj.read_text(encoding="utf-8"))
+    except ValueError as exc:
+        fail(f"{rj} is not valid JSON: {exc}")
     method = data.get("method_name", "?")
-    console.print(f"(plot rendering for {method} — stub; full plot renderer wiring is in Phase 6)")
+    console.print(f"(plot rendering for {escape(str(method))} is not implemented yet)")
     console.print(
         "[yellow]note:[/yellow] to render actual figures, use the bitig.viz.plot_* "
         "functions directly from Python for now"
