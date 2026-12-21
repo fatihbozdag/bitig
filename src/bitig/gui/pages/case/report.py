@@ -5,10 +5,8 @@ hypotheses + chain of custody) or research (research question + headline
 result + methods + data availability). Both share the toolbar with
 **Export PDF** and **Sign & lock**.
 
-This commit lands the page structure end-to-end (toolbar wiring, mode
-dispatch, signed-state freeze). Polishing the report body to mockup parity
-(brass-bordered LR card, verbal-scale ladder rungs, full chain-of-custody
-table) is deferred to the report-renderer split in spec §7 step 6.
+The body is an on-screen summary; the exported and sealed documents are
+rendered by :mod:`bitig.report.case_report`.
 """
 
 from __future__ import annotations
@@ -24,16 +22,19 @@ from bitig.forensic.verbal_scale import (
     lr_verbal_rung,
     lr_verbal_statement,
 )
-from bitig.gui.case_layout import case_shell
+from bitig.gui.background import io_bound
+from bitig.gui.case_layout import case_shell, render_banner
 from bitig.gui.pages.case._helpers import (
+    OUTDATED_RUN,
     headline_scalars,
+    latest_run_is_current,
     load_latest_result,
     resolve_case,
     short_hash,
 )
-from bitig.gui.state import get_state
 from bitig.report.case_report import (
     ReportRendererError,
+    _fork_note,
     build_case_report,
     forensic_method_paragraph,
 )
@@ -46,10 +47,11 @@ def case_report_page(case_id: str) -> None:
     if case is None:
         ui.label(f"Case not found: {case_id}").classes("p-6")
         return
-    get_state().current_case_id = case_id
 
     with case_shell(case, "report"):
         _render_toolbar(case)
+        if latest_run_is_current(case) is False:
+            render_banner(OUTDATED_RUN)
         with (
             ui.column().classes("w-full bitig-report-surface p-8 gap-4").style("min-height: 600px;")
         ):
@@ -75,13 +77,23 @@ def _render_toolbar(case: Case) -> None:
             ui.button("Verify seal", icon="verified", on_click=lambda: _verify_seal(case)).props(
                 "outline color=white"
             )
-        ui.button("Export PDF", icon="picture_as_pdf", on_click=lambda: _export_pdf(case)).props(
-            "outline color=white"
-        )
+        export_btn = ui.button("Export PDF", icon="picture_as_pdf").props("outline color=white")
         sign_btn = ui.button("Sign & lock", icon="lock", on_click=lambda: _sign(case)).props(
             "color=amber"
         )
         sign_btn.set_enabled(not case.record.signed)
+
+        async def export() -> None:
+            # Signing during an export would change the case under the renderer.
+            export_btn.set_enabled(False)
+            sign_btn.set_enabled(False)
+            try:
+                await _export_pdf(case, export_btn)
+            finally:
+                export_btn.set_enabled(True)
+                sign_btn.set_enabled(not case.record.signed)
+
+        export_btn.on_click(export)
 
 
 def _sign(case: Case) -> None:
@@ -107,16 +119,20 @@ def _sign(case: Case) -> None:
     ui.navigate.to(f"/case/{case.record.id}/report")
 
 
-def _export_pdf(case: Case) -> None:
+async def _export_pdf(case: Case, button: ui.button) -> None:
     """Export the report to PDF (spec §7 step 6).
 
     For a signed case this renders the frozen ``signed.html`` snapshot, so it
     cannot invalidate the sealed report hash (audit P1.7).
     """
     try:
-        pdf_path = build_case_report(case, format="pdf")
+        pdf_path = await io_bound(build_case_report, case, format="pdf")
     except ReportRendererError as exc:
+        if button.is_deleted:  # the user has left the page
+            return
         ui.notify(f"PDF export unavailable: {exc}", type="warning", multi_line=True)
+        return
+    if button.is_deleted:
         return
     ui.notify(f"PDF exported to {pdf_path}", type="positive")
 
@@ -261,9 +277,10 @@ def _render_forensic_body(case: Case) -> None:
                 ).style("font-family: var(--bitig-font-mono); font-size: 12px;")
             if case.record.evidence.control:
                 c = case.record.evidence.control
-                ui.label(f"control: {c.corpus_id} (n_docs={c.n_docs})").style(
-                    "font-family: var(--bitig-font-mono); font-size: 12px;"
-                )
+                ui.label(
+                    f"control: {c.corpus_id} (n_docs={c.n_docs}; not used by the analysis)"
+                ).style("font-family: var(--bitig-font-mono); font-size: 12px;")
+    _render_custody_history(case)
 
     # Provenance footer
     ui.html("<hr style='border-color: #ddd;'>")
@@ -317,11 +334,21 @@ def _render_research_body(case: Case) -> None:
         f"the run artefacts under {case.runs_dir}/{case.record.latest_run or '<run_id>'}/."
     )
 
-    ui.label("Data availability & citations").classes("text-lg font-semibold mt-2")
-    ui.label(
-        "Data availability and citations land via the report-renderer split (spec §7 "
-        "step 6), which wires this section to CITATION.cff and per-corpus provenance."
-    )
+    _render_custody_history(case)
+
+
+def _render_custody_history(case: Case) -> None:
+    """Fork note and re-acknowledged evidence changes, as printed in the exported report."""
+    fork_note = _fork_note(case)
+    if fork_note:
+        ui.label(fork_note)
+    if case.record.custody_log:
+        ui.label("Re-acknowledged evidence changes").classes("text-lg font-semibold mt-2")
+        for e in case.record.custody_log:
+            ui.label(
+                f"{e['at']} — {e['by']} — {e['path']} — "
+                f"{short_hash(e['old_sha256'])} → {short_hash(e['new_sha256'])} — {e['reason']}"
+            ).style("font-family: var(--bitig-font-mono); font-size: 12px;")
 
 
 # ---------------------------------------------------------------------------

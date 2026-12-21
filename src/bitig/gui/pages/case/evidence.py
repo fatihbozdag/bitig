@@ -9,10 +9,9 @@ from typing import cast
 from nicegui import ui
 
 from bitig.cases import Case, CaseError, EvidenceEntry, EvidenceRole
-from bitig.gui.case_layout import case_shell, render_evidence_card
+from bitig.gui.case_layout import case_shell, render_banner, render_evidence_card
 from bitig.gui.filepicker import is_native_available, pick_file
 from bitig.gui.pages.case._helpers import resolve_case, short_hash
-from bitig.gui.state import get_state
 
 
 @ui.page("/case/{case_id}/evidence")
@@ -22,86 +21,66 @@ def case_evidence_page(case_id: str) -> None:
         ui.label(f"Case not found: {case_id}").classes("p-6")
         ui.button("Back to case list", on_click=lambda: ui.navigate.to("/case"))
         return
-    get_state().current_case_id = case_id
 
     with case_shell(case, "evidence"):
         _render_body(case)
 
 
 def _render_body(case: Case) -> None:
+    _draw(case, ui.column().classes("w-full gap-4"))
+
+
+def _draw(case: Case, container: ui.column) -> None:
+    """Draw the whole step into ``container``; also used to redraw it after a change."""
+
+    def rerender() -> None:
+        fresh = Case.load(case.root)  # refresh against disk
+        container.clear()
+        _draw(fresh, container)
+
     custody = case.verify_custody()
     # Compute the mismatch set once (verify_custody already hashed every file)
     # and thread it to the cards, instead of each card re-hashing (audit P3).
     mismatch_paths = {m.path for m in custody}
-    if custody:
-        with (
-            ui.row()
-            .classes("w-full p-3 mb-2")
-            .style(
-                "background: rgba(248, 81, 73, 0.12); border: 1px solid var(--bitig-err); border-radius: 3px;"
-            )
-        ):
-            ui.icon("warning").classes("bitig-err")
-            ui.label(
-                f"Chain-of-custody mismatch on {len(custody)} file(s) — verify before continuing"
-            ).classes("bitig-err")
-
+    # Control corpus is a reference, not files dropped here — rendered separately below.
     roles: list[tuple[EvidenceRole, str, str]] = [
         ("questioned", "Questioned", "Files of disputed authorship"),
         ("known", "Known", "Files attributed to a candidate author"),
     ]
-    # Control corpus is a reference, not files dropped here — rendered separately below.
 
-    container = ui.column().classes("w-full gap-4")
     with container:
+        if custody:
+            render_banner(
+                f"Chain-of-custody mismatch on {len(custody)} file(s) — verify before continuing",
+                level="err",
+            )
+        strays = case.unregistered_evidence_files()
+        if strays:
+            render_banner(
+                "Unregistered file(s) under evidence/, not analysed and not covered by a seal "
+                "(seal verification will fail while they are there): " + ", ".join(strays)
+            )
+
         for role, title, subtitle in roles:
             _render_role_dropzone(
-                case,
-                role,
-                title,
-                subtitle,
-                rerender=lambda: _rerender(case, container),
-                mismatch_paths=mismatch_paths,
+                case, role, title, subtitle, rerender=rerender, mismatch_paths=mismatch_paths
             )
         if case.record.mode == "forensic":
-            _render_control_corpus(case, rerender=lambda: _rerender(case, container))
+            _render_control_corpus(case, rerender=rerender)
 
-    # Footer nav. Block progress on a chain-of-custody mismatch (audit P1.9):
-    # the spec (cases.verify_custody docstring) says a mismatch must block
-    # step 4+, and an analyst must not carry tampered evidence into a report.
-    with ui.row().classes("w-full justify-end mt-4 gap-2"):
-        next_btn = ui.button(
-            "Next: Method →",
-            on_click=lambda: ui.navigate.to(f"/case/{case.record.id}/method"),
-        ).props("color=amber")
-        next_btn.set_enabled(
-            bool(case.record.evidence.questioned or case.record.evidence.known) and not custody
-        )
-        if custody:
-            next_btn.tooltip("Resolve the chain-of-custody mismatch above before continuing.")
-
-
-def _rerender(case: Case, container: ui.column) -> None:
-    """Reload the Case from disk + redraw the role panels."""
-    case = Case.load(case.root)  # refresh against disk
-    mismatch_paths = {m.path for m in case.verify_custody()}
-    container.clear()
-    refresh_roles: list[tuple[EvidenceRole, str, str]] = [
-        ("questioned", "Questioned", "Files of disputed authorship"),
-        ("known", "Known", "Files attributed to a candidate author"),
-    ]
-    with container:
-        for role, title, subtitle in refresh_roles:
-            _render_role_dropzone(
-                case,
-                role,
-                title,
-                subtitle,
-                rerender=lambda: _rerender(case, container),
-                mismatch_paths=mismatch_paths,
+        # Footer nav. Block progress on a chain-of-custody mismatch (audit P1.9):
+        # the spec (cases.verify_custody docstring) says a mismatch must block
+        # step 4+, and an analyst must not carry tampered evidence into a report.
+        with ui.row().classes("w-full justify-end mt-4 gap-2"):
+            next_btn = ui.button(
+                "Next: Method →",
+                on_click=lambda: ui.navigate.to(f"/case/{case.record.id}/method"),
+            ).props("color=amber")
+            next_btn.set_enabled(
+                bool(case.record.evidence.questioned or case.record.evidence.known) and not custody
             )
-        if case.record.mode == "forensic":
-            _render_control_corpus(case, rerender=lambda: _rerender(case, container))
+            if custody:
+                next_btn.tooltip("Resolve the chain-of-custody mismatch above before continuing.")
 
 
 def _render_role_dropzone(
@@ -130,7 +109,7 @@ def _render_role_dropzone(
         )
 
         async def add_files() -> None:
-            chosen = await pick_file(f"Select {role} file", file_types=("All files (*.*)",))
+            chosen = await pick_file(file_types=("All files (*.*)",))
             if not chosen:
                 return
             try:

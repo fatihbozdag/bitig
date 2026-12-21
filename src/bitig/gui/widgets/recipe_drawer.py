@@ -6,7 +6,8 @@ recipe cares about, plus a live ``study.yaml`` preview."
 Each :class:`~bitig.recipes.ParamField` declares a ``kind`` (int / float /
 str / select / bool) that maps to a NiceGUI input widget. The drawer reads
 the current value via :func:`bitig.recipes.read_param_target`, the user
-edits it, the **Save** button writes it back via :meth:`Case.set_param`.
+edits it, the **Save** button writes it back via :meth:`Case.set_param`. Saving
+the drawer of a recipe other than the current one also switches the case to it.
 """
 
 from __future__ import annotations
@@ -17,7 +18,14 @@ from typing import Any
 from nicegui import ui
 
 from bitig.cases import Case, CaseError
-from bitig.recipes import ParamField, Recipe, read_param_target
+from bitig.config import StudyConfig
+from bitig.recipes import (
+    ParamField,
+    Recipe,
+    apply_param_target,
+    read_param_target,
+    resolve_recipe,
+)
 
 
 def open_recipe_drawer(
@@ -29,11 +37,17 @@ def open_recipe_drawer(
     """Open the side drawer for ``recipe`` against ``case``.
 
     The drawer prefills each :class:`ParamField` from the Case's resolved
-    study (so a re-opened drawer reflects prior edits). Save applies every
-    field through :meth:`Case.set_param` in order; partial failures
-    surface a notification and abort before subsequent writes.
+    study (so a re-opened drawer reflects prior edits), or from the defaults
+    of ``recipe`` when the Case uses another one. The case is written on Save
+    only: all fields are checked first, then the recipe is switched if needed
+    and every field applied through :meth:`Case.set_param` in order.
     """
-    resolved = case.resolved_study_dict()
+    switching = case.record.recipe != recipe.id
+    resolved = (
+        resolve_recipe(recipe.id, corpus_path="evidence", name=case.record.id)
+        if switching
+        else case.resolved_study_dict()
+    )
 
     with (
         ui.dialog().props("position=right") as dialog,
@@ -43,6 +57,12 @@ def open_recipe_drawer(
         ui.label(recipe.title).classes("text-lg font-semibold")
         ui.label(recipe.question).classes("bitig-muted text-sm")
         ui.label(f"id={recipe.id}  mode={recipe.mode}").classes("bitig-mono bitig-muted text-xs")
+
+        if switching:
+            ui.label(
+                f"Save switches this case from {case.record.recipe} to {recipe.id} and "
+                "discards its current settings."
+            ).classes("bitig-warn text-sm")
 
         ui.separator().style("background: var(--bitig-border);")
 
@@ -57,8 +77,27 @@ def open_recipe_drawer(
         status = ui.label("").classes("bitig-err text-sm")
 
         def save() -> None:
+            # Check every value first: once the recipe is switched, the previous
+            # settings are gone.
+            study = resolved
+            values: list[tuple[ParamField, Any]] = []
             for field, widget in inputs:
-                value = _read_widget_value(field, widget)
+                try:
+                    value = _read_widget_value(field, widget)
+                    study = apply_param_target(study, field.target, value)
+                    StudyConfig.model_validate(study)
+                except (KeyError, ValueError) as exc:
+                    status.set_text(f"failed at {field.label}: {exc}")
+                    return
+                values.append((field, value))
+
+            if case.record.recipe != recipe.id:
+                try:
+                    case.change_recipe(recipe.id)
+                except (CaseError, KeyError, ValueError) as exc:
+                    status.set_text(f"could not switch to {recipe.id}: {exc}")
+                    return
+            for field, value in values:
                 try:
                     case.set_param(field.target, value)
                 except (CaseError, KeyError, ValueError) as exc:
