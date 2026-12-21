@@ -6,15 +6,15 @@ suite**, a **Tippett plot**, and a **forensic HTML report** with LR framing and
 chain-of-custody metadata.
 
 !!! info "About PAN-CLEF"
-    The [PAN @ CLEF](https://pan.webis.de) shared task has run authorship-verification
-    evaluations annually since 2013. Each year's corpus is a collection of *trials*
-    where each trial is a pair `(known_docs, questioned_doc)` labelled with a binary
-    ground truth `same-author` / `different-author`. The standard metric menu is AUC +
-    c@1 + F0.5u + Brier + cllr.
+    The [PAN @ CLEF](https://pan.webis.de) shared task ran authorship-verification tasks in
+    2013–2015 and 2020–2023. A corpus is a collection of *trials*; each trial compares known
+    and questioned text and is labelled `same-author` or `different-author`. PAN 2022
+    evaluated AUC, F1, c@1, F0.5u and Brier. bitig's `PANReport` has AUC, c@1, F0.5u and
+    Brier, and adds ECE and C_llr.
 
     This tutorial uses a **synthetic** PAN-style dataset so it runs end-to-end without
-    requiring the real PAN corpus download. Swap the synthetic loader for
-    `load_pan_trials("path/to/pan22/pairs.jsonl")` on real data.
+    requiring the real PAN corpus download. For real data, replace steps 1 and 2
+    with `load_pan_trials` from [Moving to real PAN data](#moving-to-real-pan-data).
 
 ## The task
 
@@ -176,8 +176,7 @@ print(f"mean score (target trials): {scores[labels == 1].mean():.3f}")
 print(f"mean score (non-target):    {scores[labels == 0].mean():.3f}")
 ```
 
-Output on this synthetic setup (bitig 0.3.2 with numpy 2.4.6 and scikit-learn 1.9.1; numpy 2.4.4
-with scikit-learn 1.8.0 gives the same output):
+Output on this synthetic setup (bitig 0.3.2 with numpy 2.5.3 and scikit-learn 1.10.0):
 
 ```
 Corpus: 80 documents from 40 authors
@@ -359,29 +358,43 @@ describe the system over many trials.
 
 Open the HTML in a browser: you get a single-page forensic report with the hypothesis
 block, chain-of-custody block, LR of the reported trial with the ENFSI verbal scale
-interpretation, and the reproducibility provenance.
+interpretation, the saved values and parameters, and the reproducibility provenance.
 
 ## Moving to real PAN data
 
-For real PAN corpora:
+The PAN 2022 training data has two files: `pairs.jsonl` with `id`, `discourse_type` and
+`pair` (two texts) on each line, and `truth.jsonl` with `id`, `same` and `authors`. This
+loader takes the first text of a pair as known and the second as questioned:
 
 ```python
 import json
 
-def load_pan_trials(jsonl_path):
-    """PAN-style format: one JSON object per line with known-texts + unknown-text + truth."""
-    trials = []
-    with open(jsonl_path) as f:
-        for line in f:
-            obj = json.loads(line)
+def load_pan_trials(pairs_path, truth_path):
+    """Read PAN 2022 pairs.jsonl and truth.jsonl; return (corpus, trials)."""
+    with open(truth_path, encoding="utf-8") as f:
+        truth = {obj["id"]: obj for obj in map(json.loads, f)}
+    documents, trials = [], []
+    with open(pairs_path, encoding="utf-8") as f:
+        for obj in map(json.loads, f):
+            pair_id, label = obj["id"], truth[obj["id"]]
+            for side, text, author in zip("kq", obj["pair"], label["authors"]):
+                documents.append(
+                    Document(id=f"{pair_id}_{side}", text=text, metadata={"author": author})
+                )
             trials.append(Trial(
-                trial_id=obj["id"],
-                known_ids=obj["known_ids"],
-                questioned_id=obj["questioned_id"],
-                is_target=int(obj["same_author"]),
+                trial_id=pair_id,
+                known_ids=[f"{pair_id}_k"],
+                questioned_id=f"{pair_id}_q",
+                is_target=int(label["same"]),
             ))
-    return trials
+    return Corpus(documents=documents), trials
 ```
+
+With `corpus, trials = load_pan_trials("pairs.jsonl", "truth.jsonl")`, steps 3 and 4 run as
+written. The impostor pool is then every text by another author in the same file. If you have
+no author labels, supply your own pool of texts by other authors. The same text can occur in
+several pairs; drop impostors that are identical to the questioned text, because
+`GeneralImpostors` only warns about them.
 
 Download instructions and corpus licensing terms live at
 [pan.webis.de](https://pan.webis.de). The PAN 2020 and 2022 authorship-verification

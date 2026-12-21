@@ -25,10 +25,24 @@ python -m spacy download en_core_web_trf      # transformer pipeline (best accur
 python -m spacy download en_core_web_sm        # small pipeline (much faster, lower accuracy)
 ```
 
-Then point your study at it with `preprocess.spacy.model`, or pass `--spacy-model` to
-`bitig ingest`. For non-English languages, download the matching pipeline
+Then pass `--spacy-model` to `bitig ingest`, or `spacy_model=` to the Python extractors
+(`bitig run` parses nothing and needs no model). For non-English languages, download the matching pipeline
 (`de_dep_news_trf`, `es_dep_news_trf`, `fr_dep_news_trf`); Turkish is handled differently
 (see below).
+
+## `*_trf` models fail with torch 2.16
+
+```
+AttributeError: module 'torch.jit' has no attribute 'script'
+```
+
+spaCy's `*_trf` models use curated-transformers 0.1.x, which needs `torch.jit.script`, removed
+in torch 2.16. Install an earlier torch, or use a small model such as `en_core_web_sm`, which
+needs no torch:
+
+```bash
+uv pip install "torch<2.16"
+```
 
 ## `ImportError: requires the optional ... extra`
 
@@ -40,7 +54,7 @@ import error, install the relevant extra:
 | `cluster` | UMAP reduction, HDBSCAN clustering | `uv pip install "bitig[cluster]"` |
 | `bayesian` | PyMC hierarchical group comparison (the NumPy Wallace–Mosteller attributor needs **no** extra) | `uv pip install "bitig[bayesian]"` |
 | `embeddings` | sentence-transformers + contextual BERT extractors | `uv pip install "bitig[embeddings]"` |
-| `viz` | Plotly / kaleido / ete3 interactive + tree figures | `uv pip install "bitig[viz]"` |
+| `viz` | Plotly interactive figures, plus kaleido for exporting them as static images | `uv pip install "bitig[viz]"` |
 | `interactive` | Plotly only, for interactive figures | `uv pip install "bitig[interactive]"` |
 | `reports` | WeasyPrint PDF export | `uv pip install "bitig[reports]"` |
 | `gui` | NiceGUI + pywebview desktop shell | `uv pip install "bitig[gui]"` |
@@ -49,7 +63,7 @@ import error, install the relevant extra:
 
 ## Turkish setup and the version pins
 
-Turkish parsing goes through Stanford Stanza (BOUN treebank) wrapped by `spacy-stanza`. The
+Turkish parsing goes through Stanford Stanza (IMST treebank) wrapped by `spacy-stanza`. The
 `bitig[turkish]` extra deliberately **pins** its dependencies, because the upstream stack only
 works inside a narrow window:
 
@@ -70,9 +84,10 @@ python -c "import stanza; stanza.download('tr')"
 
 Notes:
 
-- The Turkish model set takes about 700 MB on disk after the first download.
-- You do **not** need to set `preprocess.spacy.backend` for Turkish; bitig resolves the
-  `spacy_stanza` backend automatically from the corpus language.
+- The Turkish model set is about 340 MB to download and takes about 700 MB on disk.
+- `bitig ingest --language tr` and `SpacyPipeline(language="tr")` select the `spacy_stanza`
+  backend on their own. The POS, dependency and sentence-length extractors do not: they load a
+  spaCy model by name and cannot use Stanza (see [Languages](concepts/languages.md)).
 
 ## PDF export fails (WeasyPrint)
 
@@ -96,5 +111,11 @@ such system dependency; only PDF export does.
 
 ## Still stuck?
 
-Open an issue at <https://github.com/fatihbozdag/bitig/issues> with the full traceback, your
+The CLI prints most errors as one `error:` line. Set `BITIG_DEBUG=1` to get the full traceback:
+
+```bash
+BITIG_DEBUG=1 bitig run study.yaml
+```
+
+Open an issue at <https://github.com/fatihbozdag/bitig/issues> with that traceback, your
 Python version (`bitig info`), and the command you ran.

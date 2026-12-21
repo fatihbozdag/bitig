@@ -65,8 +65,8 @@ fm = extractor.fit_transform(corpus)
 ## Stamatatos distortion
 
 *Use when:* you want aggressive topic removal via content-word masking — replaces
-content words with placeholders while preserving function words, morphology, and
-punctuation.
+content words with placeholders while preserving function words, punctuation and, in
+DV-MA, word length.
 *Don't use when:* you need any content-word signal downstream (e.g., Zeta on
 distinctive vocabulary).
 *Expect:* a new `Corpus` object you pass to any existing extractor. Both modes
@@ -107,6 +107,10 @@ Both `_TOKEN_RE` and the bundled function-word list preserve common English cont
 (`don't`, `it's`, `we'll`, `they've`, …) verbatim. `o'clock` and other apostrophised
 content words are masked as a single contiguous string (e.g., `*******`) rather than
 split into fragments.
+
+Only the straight apostrophe (`'`) is recognised. A contraction written with the typographic
+apostrophe (`’`, U+2019) is partly masked: `don’t` becomes `***’*` in DV-MA. Replace `’` with
+`'` in all documents before distortion.
 
 ### Custom function-word list
 

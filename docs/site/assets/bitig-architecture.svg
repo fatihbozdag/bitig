@@ -72,7 +72,7 @@
     <text x="580" y="302" class="item">Wallace–Mosteller Bayesian</text>
 
     <text x="580" y="342" class="caption">sklearn-compatible API</text>
-    <text x="580" y="362" class="caption">every result carries provenance</text>
+    <text x="580" y="362" class="caption">every run records provenance</text>
   </g>
 
   <!-- FORENSIC -->

@@ -29,7 +29,8 @@ The file is validated in two passes. Loading checks its shape: every section rej
 does not know, so a misspelt top-level or section key is an error. `bitig run` then checks
 every feature and method parameter against the constructor it is passed to and refuses the
 study if any is unknown, so a typo or a stale key fails at load time instead of being
-silently ignored.
+silently ignored. Known settings that have no effect on a method only raise a warning; they are
+listed under [methods](#methods).
 
 !!! note "Accepted but currently not used"
     Some sections are part of the schema (so a `study.yaml` that sets them loads) but
@@ -46,7 +47,7 @@ silently ignored.
 | `corpus` | object | yes | Corpus config (below) |
 | `preprocess` | object | no | Corpus language; spaCy and normalisation settings (below) |
 | `features` | list | no | Feature extractors referenced by methods (default: none) |
-| `methods` | list | no | Methods to run (default: none) |
+| `methods` | list | no | Methods to run (default: none; `bitig run` needs at least one) |
 | `output` | object | no | Output directory / timestamping |
 | `viz` | object | no | *Accepted but currently not used* |
 | `report` | object | no | *Accepted but currently not used* |
@@ -64,9 +65,9 @@ corpus:
 
 | Key | Description |
 |---|---|
-| `path` | Directory of `.txt` files (required). |
-| `metadata` | Optional TSV with a `filename` column plus any fields. When given, every text file must have a row — there is no `strict` switch in `study.yaml`. |
-| `filter` | Keep only documents whose metadata matches every key: a scalar value is an exact match, a list is membership. |
+| `path` | Directory of `.txt` files (required; an empty value is refused, write `.` for the current directory). |
+| `metadata` | Optional TSV with a `filename` column plus any fields. When given, every text file must have a row — there is no `strict` switch in `study.yaml`. A row with blank cells counts as a row; a row with more cells than the header is an error. A byte-order mark is accepted. |
+| `filter` | Keep only documents whose metadata matches every key: a scalar value is an exact match, a list is membership. TSV values are text, so quote numbers (`year: '1788'`). A filter that matches no documents is an error. |
 
 ## preprocess
 
@@ -84,7 +85,7 @@ preprocess:
 ## features
 
 Each feature extractor is a dict with an `id` (referenced by methods), a `type`, and
-type-specific params, written either inline or under a `params:` key.
+type-specific params, written either inline or under a `params:` key. Feature ids must be unique.
 
 ### Supported types
 
@@ -102,27 +103,41 @@ The schema also knows `pos_ngram`, `dependency_bigram`, `sentence_length`,
 `sentence_embedding` and `contextual_embedding`, but `bitig run` does not implement them and
 refuses a study that uses them. They are available from the Python API.
 
+`scale` defaults to `zscore` for `mfw` and to `none` (raw counts) for `word_ngram`, `char_ngram`
+and `function_word`; `punctuation` always gives raw counts. `bitig run` warns when a `delta`,
+`reduce` or `cluster` method gets raw counts, because text length then dominates the distances.
+
+The vocabulary and z-scores of a feature are fitted on every document left after `corpus.filter`,
+including unlabelled (questioned) ones. `bitig delta` and `bitig bayesian` with `--test-filter`
+fit them on the training documents only, so their results can differ from a study's. `classify`
+refits the feature inside each training fold.
+
 ## methods
 
 Each method is a dict with an `id`, a `kind`, an optional `features` (feature id), an
 optional `group_by` (metadata column), an optional `cv` block (classify only), plus params —
-written inline or under a `params:` key. When `features` is a list only its first entry is
-used. `zeta`, `consensus`, `rolling_delta` and `verify` work on the corpus directly and do not
-use `features`.
+written inline or under a `params:` key. The id names the folder the method writes to: it must be
+unique and a plain folder name (no `/` or `\`, not `.`, `..` or `resolved_config.json`). When
+`features` is a list only its first entry is used. `zeta`, `consensus`, `rolling_delta` and
+`verify` work on the corpus directly and do not use `features`.
+
+`bitig run` warns when `features` lists more than one entry, when `features` is set on `zeta`,
+`consensus`, `rolling_delta` or `verify`, when `group_by` is set on `cluster` or `consensus`, when
+`cv` is set on anything but `classify`, and when `cv.groups_from` is set without `kind: loao`.
 
 ### Supported kinds
 
 | kind | Description |
 |---|---|
 | `delta` | Nearest-centroid attribution; needs `features` and `group_by`. `variant:` is one of `burrows` (default), `cosine`, `eder`, `eder_simple`, `argamon_linear`, `quadratic`. `method:` is a deprecated alias for `variant:`. |
-| `zeta` | Craig's Zeta; needs `group_by`. Params: `variant` (`classic` default, `eder`), `top_k` (default 20), `min_df`, `group_a`, `group_b` (default: the two largest groups). |
+| `zeta` | Craig's Zeta; needs `group_by`. Params: `variant` (`classic` default, `eder`), `top_k` (default 20), `min_df`, `group_a`, `group_b` (both or neither; default: the two largest groups). |
 | `reduce` | Dimensionality reduction; needs `features`. `variant`: `pca` (default), `mds`, `tsne`, `umap` (extra `bitig[cluster]`); `n_components` (default 2) plus the underlying estimator's own keyword arguments. |
 | `cluster` | Clustering; needs `features`. `variant`: `hierarchical` (default; `n_clusters`, `linkage`, `metric`), `kmeans` (`n_clusters`, `random_state`, `n_init`), `hdbscan` (`min_cluster_size`, `min_samples`, `metric`; extra `bitig[cluster]`). |
 | `consensus` | Bootstrap consensus tree. Params: `mfw_bands` (default `[100, 200, 300]`), `replicates` (default 20), `subsample`, `support_threshold`, `seed`. |
-| `classify` | sklearn classifier; needs `features` and `group_by`. `estimator`: `logreg` (default), `svm_linear`, `svm_rbf`, `rf`, `hgbm`. Cross-validation in a `cv:` block (below). |
-| `bayesian` | Wallace–Mosteller attribution; needs `features` and `group_by`. Param: `prior_alpha` (default 1.0). Extra `bitig[bayesian]`. |
-| `rolling_delta` | Rolling Delta over long texts; needs `group_by` and `target_ids`. Params: `window_size`, `step`, `base_delta`, `mfw_n`, `lowercase`. |
-| `verify` | General Impostors verification; needs `group_by`, `target_ids` and `candidate`. Params: `n_iter`, `feature_frac`, `impostor_n`, `base_delta`, `mfw_n`, `lowercase`, `threshold`, `seed`. |
+| `classify` | sklearn classifier; needs `features` and a `group_by` label on every document (it fails and names the unlabelled ones otherwise). `estimator`: `logreg` (default), `svm_linear`, `svm_rbf`, `rf`, `hgbm`. Cross-validation in a `cv:` block (below). |
+| `bayesian` | Wallace–Mosteller attribution; needs `features` and `group_by`. Param: `prior_alpha` (default 1.0). |
+| `rolling_delta` | Rolling Delta over long texts; needs `group_by` and `target_ids`. Every `target_ids` entry must be a document in the corpus. Params: `window_size`, `step`, `base_delta`, `mfw_n`, `lowercase`. |
+| `verify` | General Impostors verification; needs `group_by`, `target_ids` and `candidate`. Every `target_ids` entry must be a document in the corpus. Params: `n_iter`, `feature_frac`, `impostor_n`, `base_delta`, `mfw_n`, `lowercase`, `threshold`, `seed`. |
 
 ### cv (classify)
 
@@ -133,7 +148,8 @@ cv:
   groups_from: work         # loao only: metadata column to group folds by
 ```
 
-`loao` requires `groups_from`, and it must not be a one-to-one relabelling of `group_by`.
+`loao` requires `groups_from`. It is refused when every `group_by` value occurs in only one group
+(a relabelling of `group_by`, or a coarsening such as nationality for authors).
 
 ## output
 

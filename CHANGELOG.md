@@ -2,9 +2,9 @@
 
 ## 0.3.2 (2026-10-26)
 
-Remediation of the 2026-09-26 audit (`design/audit-2026-09-26.md`). Several changes
-alter numbers bitig produces or refuse inputs it used to accept; they are marked
-**[results]** and **[breaking]**.
+Remediation of the 2026-09-26 audit (`design/audit-2026-09-26.md`) and of a follow-up audit in
+December 2026. Several changes alter numbers bitig produces or refuse inputs it used to accept;
+they are marked **[results]** and **[breaking]**.
 
 ### Forensic Lab (Cases)
 
@@ -17,17 +17,18 @@ alter numbers bitig produces or refuse inputs it used to accept; they are marked
 - The seal covers every run output (`run_manifest`). Seals made by 0.3.1 and earlier
   fail verification as "legacy seal". **[breaking]**
 - Export refuses a signed case whose seal no longer verifies.
-- New: `bitig case add-evidence`, `bitig case reacknowledge` (sealed custody log),
+- New: `bitig case add-evidence` (checks every path before registering any file),
+  `bitig case reacknowledge` (sealed custody log),
   `bitig case fork --acknowledge-mismatch`.
 - HMAC signatures (scheme 2) cover the whole `signed.json` payload, signer included;
   `verify_seal` cross-checks the signer in `case.json`. A Null-plugin seal is reported as
   "UNSIGNED — not tamper-evident", never "seal verified". The GUI verify dialog takes a key.
 - A stale `Case` handle can no longer overwrite a newer `case.json` (e.g. un-sign a case
-  signed elsewhere); it raises and must be reloaded.
+  signed elsewhere); it raises before any file is written and must be reloaded. A failed
+  `add_evidence`, `set_param`, `change_recipe`, create or fork leaves nothing half-done behind.
 - `bitig case list` / the GUI list unreadable cases instead of failing on the first one.
 - Reports no longer call a General Impostors score a likelihood ratio, and show one
   score per questioned document instead of the maximum.
-
 - New `bitig case run <id>`: runs a case from the CLI with the same guards as the GUI
   (exit 0 succeeded, 1 partial or failed, 2 blocked).
 - `bitig case verify` exit codes: 0 verified (valid HMAC), 1 not signed, 2 broken,
@@ -38,6 +39,33 @@ alter numbers bitig produces or refuse inputs it used to accept; they are marked
 - `Case.set_param` no longer freezes the auto-filled verify `target_ids` into the overrides,
   so questioned documents added later are analysed. A target list that does not match the
   questioned evidence now blocks the run with a clear message instead of failing every method.
+- Signing is also refused when the files of the latest run changed after it was recorded (for
+  runs recorded from this version on), when a `result.json` is missing or unreadable, and when
+  unregistered files lie under `evidence/`. **[breaking]**
+- Forks keep the custody history: `forked_from` carries the parent's custody log and its own
+  lineage, and the report prints it.
+- `perform_run` returns `failed` when the case changed during the run; `runs/latest` moves only
+  after the run is recorded. New `Case.latest_run_is_current()`.
+- Evidence that is not UTF-8 is named in the run error, and a candidate name with stray spaces is
+  caught before the run. Malformed `case.json` and `signed.json` files give a clear error or a
+  broken seal instead of a traceback.
+- `Case.set_param` refuses parameter names from bitig 0.3.1 and earlier (e.g.
+  `features[mfw].top_n`), which it silently ignored, and names the current one. **[breaking]**
+- Case files use LF newlines and POSIX paths on Windows. The exploration recipe's PCA plot
+  groups by author.
+- A forensic report never describes another method's result as a General Impostors verification;
+  when verification produced no result it says so.
+- Reports name the other methods of the run and the ones that failed, and drafts carry a
+  "Results out of date" banner when the case changed after the latest run.
+- Research reports show the nearest candidate per document (Delta, Bayesian; uncalibrated), the
+  top Zeta words and evidence hashes, and label resubstitution accuracy "(in-sample)".
+- `build_forensic_report` warns about `lr_summaries` keys that match no result and prints only the
+  LR form (`lr` or `log_lr`) that was supplied. `lr_from_values` accepts numpy scalars; a very
+  large |log LR| no longer crashes it or gets dropped and is shown as a power of ten.
+- GUI cases: choosing another recipe takes effect on Save only, and rejected Custom studies are
+  explained. The Evidence step lists unregistered files. Findings and Report warn when the latest
+  run is from an earlier state of the case; this replaces the "● reproducible" label, which was
+  always shown. A new case needs a title and an examiner.
 
 ### Methods and metrics
 
@@ -91,11 +119,13 @@ alter numbers bitig produces or refuse inputs it used to accept; they are marked
 - **[results]** Unmasking merges a trailing chunk shorter than half `chunk_size` into the
   previous chunk instead of counting it as a sample.
 - **[results]** Classification CV refits the feature extractor inside each training
-  fold (`bitig classify`, `kind: classify`); `loao` grouped by a relabelling of the target
-  is refused everywhere. The Bayesian runner reports `resubstitution_accuracy`
-  (was `accuracy`).
+  fold (`bitig classify`, `kind: classify`). The Bayesian runner reports
+  `resubstitution_accuracy` (was `accuracy`).
+- `loao` cross-validation is refused everywhere when the groups are a relabelling or a coarsening
+  of the target (each class in only one group), where accuracy is 0 by construction. **[breaking]**
 - `bitig run` exits 1 if any method failed (listing them; `error.txt` holds the
-  traceback) and refuses a run directory holding a previous run unless `--overwrite`.
+  traceback) and refuses a run directory holding a previous run unless `--overwrite`, which removes
+  the previous outputs only once the new corpus and features are ready.
   **[breaking]**
 - English readability never triggers an NLTK download; a missing cmudict raises with the
   install command (`python -m nltk.downloader cmudict`). Provenance records library
@@ -103,6 +133,113 @@ alter numbers bitig produces or refuse inputs it used to accept; they are marked
   parse nothing. **[breaking]**
 - Unknown study parameters and unsupported feature types are refused at load time;
   `method:` on a Delta method is a deprecated alias for `variant:`. **[breaking]**
+- **[results]** Zeta breaks ties alphabetically, so its word lists no longer change from run to run.
+  Lists saved by earlier versions may contain other tied words; scores are unchanged.
+- Zeta raises an error when only one of `group_a` / `group_b` is given (it was ignored) or when both
+  are the same, and names an unknown group. **[breaking]**
+- General Impostors and Rolling Delta refuse `target_ids` that are not in the corpus; a misspelt
+  questioned document used to stay in the training set. **[breaking]**
+- The `verify` method warns when authors have different numbers of training documents and records the
+  counts (`training_documents_per_author`): the score depends on them, and `chance` is then not the
+  no-signal rate. Scores are unchanged.
+- Stricter input checks. **[breaking]** `forensic.GeneralImpostors.verify` and
+  `HierarchicalGroupComparison` refuse NaN or infinite features; Delta refuses a matrix without
+  features; `CalibratedScorer.fit` needs at least 2 trials per class;
+  `log_lr_from_probs_with_priors` needs `base > 1`; `forensic.metrics.ece` and `brier` refuse empty
+  input and probabilities outside [0, 1]; `RollingDelta` refuses `step < 1`;
+  `CategorizedCharNgramExtractor` takes `categories` only as a list or tuple.
+- An unknown `scale` (e.g. `z-score`) or POS `tagset` is an error listing the allowed values; an
+  unknown `scale` silently gave raw counts and an unknown `tagset` meant `fine`. `scale: null` is
+  refused too; write `scale: none`. **[breaking]**
+- New warnings: a known or impostor document with the same feature vector as the questioned one
+  (`GeneralImpostors.verify`); `EderDelta` on features other than MFW; `hgbm` on training folds too
+  small for any split; divergent transitions in `HierarchicalGroupComparison`, which also reports
+  their number.
+- **[results]** `expected_calibration_error` returns NaN when a probability is NaN, instead of
+  skipping the affected bin.
+- **[results]** Consensus trees quote document names in the Newick string when they contain spaces,
+  commas, parentheses or similar characters. Ordinary names are unchanged.
+- `lexical_diversity` features, and `readability` features with explicit `indices`, work with
+  `classify` (they failed with "Cannot clone object"), and `n: [min, max]` works for `word_ngram`
+  and `char_ngram`.
+- The default German sentence-embedding model did not exist on the Hugging Face Hub; it is now
+  `sentence-transformers/paraphrase-multilingual-mpnet-base-v2`.
+- The readability and function-word extractors accept a `language` such as `DE`. Changing
+  `spacy_model` or `cache_dir` with `set_params` reloads the spaCy pipeline.
+- `build_classifier` accepts `max_iter` for logreg and `probability` for the SVMs. The MDS reducer no
+  longer passes `init` to scikit-learn before 1.8, which does not have it.
+- Bootstrap consensus is about 8 to 17 times faster in our timings, cross-validation fits each fold
+  once instead of twice, and MFW, lower-casing, MATTR and HD-D are faster. Results are identical.
+
+### Command line and study runner
+
+- `bitig run` refuses method ids that are not a plain folder name (e.g. `a/b`, `../x`), repeated
+  feature or method ids, a study without `corpus.path` or without methods, and a `corpus.filter`
+  that matches no documents. **[breaking]**
+- `bitig run` warns about settings that have no effect (`cv` on methods other than classify,
+  `cv.groups_from` without `kind: loao`, extra `features` entries, `features` or `group_by` on
+  methods that ignore them) and about raw counts given to Delta, reduction or clustering.
+- `kind: classify` names the unlabelled documents or the missing `group_by`, and a missing or unknown
+  `features:` reference is explained.
+- `result.json` has new keys: `document_ids` and `y_true` for delta, `document_ids` and `macro_f1` for
+  classify. `provenance.feature_hash` is null for zeta, consensus, rolling_delta and verify, which
+  never read the feature it described. `library_versions` also records umap-learn, numba, hdbscan,
+  spacy-stanza and stanza when installed.
+- Questioned documents no longer appear as an author called "None" in PCA and scatter legends (now
+  "unlabelled") or in the Bayesian confusion matrix.
+- Metadata TSVs saved with a byte-order mark (Excel, Notepad) load. A row with a blank label counts
+  as a row, trailing tabs are ignored, a row with extra cells is reported with its line number, and
+  `strict=False` logs the files without a row.
+- A metadata TSV with a header but no rows fails strict loading, and `load_corpus` refuses files that
+  would share a document id. **[breaking]**
+- Common mistakes (bad paths, malformed YAML or metadata, invalid values, missing extras) print one
+  `error:` line instead of a traceback; `BITIG_DEBUG=1` shows the traceback. Names, ids and paths
+  that contain square brackets are printed as written.
+- `bitig delta`, `bayesian`, `features`, `cluster` and `reduce` stop with an error when no features
+  survive, instead of attributing every document to one author or writing an empty matrix.
+  `--mfw`, `--mfw-min`, `--n` and `--min-df` must be at least 1. **[breaking]**
+- `bitig delta` and `bitig bayesian` exit 1 when `--test-filter` is malformed, matches no document or
+  matches every document. Without the option they say that the matches are in-sample. **[breaking]**
+- `delta`, `bayesian`, `classify` and `zeta` name a missing `--group-by` column or list the documents
+  where it is blank. `bitig delta --method` also accepts `argamon_linear`, the `study.yaml` name.
+- **[results]** `bitig features --type char_ngram` and `word_ngram` without `--n` use order 3 and 1
+  (the default gave 1000-grams), and `--type function_word` applies an explicit `--scale`, which was
+  ignored.
+- `bitig features` rejects unknown `--scale` values, and `--scale` with `--type punctuation`.
+  **[breaking]**
+- **[results]** `bitig reduce` takes `--seed` (default 42), so MDS, t-SNE and UMAP coordinates are
+  reproducible.
+- **[results]** `bitig ingest --language` selects the language's default model and backend; it always
+  loaded the English model. An explicit `--spacy-model` is always loaded by spaCy.
+- `bitig classify` prints precision, recall, F1 and support per class. `bitig cache` commands no
+  longer create the directory they inspect.
+- `bitig report` and `build_forensic_report` show result values and list failed methods. HTML reports
+  embed their figures; Markdown reports link them relative to the output file, which defaults to
+  `report.md` with `--format md`.
+- `bitig report` exits 1 and writes nothing when the directory holds no `result.json`. **[breaking]**
+- `bitig init` writes a loadable `study.yaml` for any project name, ignores `.bitig/` in git, and
+  says that the default study needs `corpus/metadata.tsv`.
+- `SpacyPipeline` names the documents that are too long for spaCy, and re-reading cached parses is
+  faster. `run_study` restores the caller's matplotlib backend (matplotlib 3.10 or later).
+- Figures: Zeta plots show one readable label per point; rolling Delta plots show the winning-author
+  strip at full window width; dendrogram labels no longer overlap; interactive rolling Delta works
+  with 14 or more documents; `plot_distance_heatmap` works without labels; consensus tree plots
+  accept document ids that contain commas.
+
+### Desktop GUI
+
+- Results: "Interactive (plotly)" no longer crashes the page or needs the plotly.js CDN, the Bayesian
+  posterior heatmap appears for saved runs, and there are per-document tables for nearest candidates
+  (labelled uncalibrated), cluster labels, predictions and General Impostors scores.
+- Run: a study whose methods failed is reported as failed, with the reason for each method, instead
+  of "done."
+- Forensic: the Unmasking accuracy curve is shown, and the corpus language can be chosen.
+- Study and Ingest: Zeta and Consensus no longer build an unused feature, t-SNE has a perplexity
+  field, Save writes the corpus shown on the page, and choosing another corpus folder replaces the
+  auto-detected metadata file.
+- Loading a corpus, General Impostors feature extraction and PDF export no longer freeze the window.
+- `bitig gui --dev` and the `reload` argument of `bitig.gui.launch` are removed; the option never
+  worked. **[breaking]**
 
 ### Dependencies and security
 
@@ -114,11 +251,21 @@ alter numbers bitig produces or refuse inputs it used to accept; they are marked
   and 5.20 fails at import; 5.18 is the newest release that runs on torch 2.5.
 - The `reports` extra requires `weasyprint>=70`, which fixes the advisories reported
   against 68.x.
-- `uv.lock` refreshed: Pillow 13.0.0 (six GitHub advisories against 12.x, one critical),
-  WeasyPrint 70.0, nltk 3.10.4, urllib3, aiohttp, virtualenv and others. `pip-audit`
-  over all extras goes from 19 flagged packages to 2, torch 2.5.1 and Stanza 1.6.1,
-  which the `turkish` extra pins (spacy-stanza 1.0.4 caps stanza < 1.7, and stanza 1.6
-  does not load on torch >= 2.6).
+- `pip-audit` over freshly resolved versions of all extras (October 2026) flags 2 packages, down from
+  19: torch 2.5.1 and Stanza 1.6.1, which the `turkish` extra pins (spacy-stanza 1.0.4 caps
+  stanza < 1.7, and stanza 1.6 does not load on torch >= 2.6). bitig does not ship a lockfile;
+  upgrade existing environments to get the patched versions.
+- Dependency floors match what works: `textstat>=0.7.9`, `typer>=0.15.4`, `pywebview>=6` (gui),
+  `umap-learn>=0.5.9` and `hdbscan>=0.8.41` (cluster). `nltk`, which bitig imports, is declared.
+  `scikit-learn` is capped below 1.11, which removes an option the SVM classifiers use.
+- `questionary`, `joblib` and `pyphen` are no longer direct dependencies, and `bitig[viz]` no longer
+  installs `ete3`; bitig used none of them.
+- The source distribution includes the example `study.yaml` files, the changelog and `mkdocs.yml`, and
+  no longer ships internal planning notes.
+- CI: a manual publish tests the ref it publishes, actions are pinned to commits, and the weekly
+  multi-language run covers the embedding extractors and `bitig ingest` with the German, Spanish and
+  French models. Several tests that passed with the tested behaviour broken now fail, and seal
+  verification, case input guards and every GUI page have new tests.
 
 ### Documentation
 
@@ -141,6 +288,13 @@ alter numbers bitig produces or refuse inputs it used to accept; they are marked
   `mkdocs.yml` "edit this page" links now point at `docs/site/`.
 - [results] The Turkish example study no longer includes Burrows Delta, which failed on its
   single-author corpus.
+- Install pages and README: the `*_trf` spaCy models need `torch<2.16`, because they use
+  `torch.jit.script`, which torch 2.16 removed.
+- Documentation corrected on: which routes use Stanza for Turkish (and the IMST treebank its default
+  model uses), how to combine feature matrices, what `ZetaEder` computes, whole-document proportions
+  in Zeta, truncation of long documents by the embedding extractors, and `preprocess.spacy`, which
+  `bitig run` does not read. The Python API reference lists every class and function `bitig` exports.
+- README images and links work on the PyPI page. The translators' glossary is no longer published.
 
 ## 0.3.1 (2026-06-08)
 

@@ -55,7 +55,7 @@ log_lrs = scorer.predict_log_lr(test_scores, base=10.0)
 
 | Method | When |
 |---|---|
-| `"platt"` | Small calibration sets (< 100 / class). Parametric; assumes sigmoidal mapping. Robust. |
+| `"platt"` | Small calibration sets (< 100 / class; ≥ 2 / class enforced). Parametric; assumes sigmoidal mapping. Robust. |
 | `"isotonic"` | Larger calibration sets (≥ 100 / class advisable; ≥ 20 / class enforced). Non-parametric; flexible. |
 
 Platt is strictly monotone, so it preserves rank order and AUC. Isotonic is only

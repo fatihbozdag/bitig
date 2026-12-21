@@ -29,7 +29,11 @@ corpus = load_corpus("corpus/", metadata="corpus/metadata.tsv", strict=True)
 ```
 
 - `strict=True` (default) raises if any document is missing a metadata row.
-- `strict=False` allows partial coverage — useful when a new unlabeled document arrives.
+- `strict=False` allows partial coverage — useful when a new unlabeled document arrives. The
+  files without a row are named in a log warning.
+
+A row whose other cells are blank still counts as a row; a row with more cells than the header is
+an error. The file may start with a byte-order mark, as Excel and Notepad write it.
 
 ### Programmatically
 

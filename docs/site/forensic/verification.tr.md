@@ -37,6 +37,8 @@ result.values["score"]       # [0, 1] aralığında
 result.values["wins"]        # ham kazanma sayısı
 ```
 
+Bir öznitelik matrisi NaN ya da sonsuz değer içeriyorsa `verify` `ValueError` verir. Bilinen bir belge ya da bir sahte yazar belgesi Q ile aynı öznitelik vektörüne sahipse `UserWarning` verir: ikisi aynı metinse puanın anlamı yoktur.
+
 ### Parametreler
 
 | Parametre | Varsayılan | Açıklama |
@@ -56,11 +58,13 @@ Berabere durumlar **sahte yazarlar lehine** bozulur (katı `>`). Q, K'ya ve bir 
 
 `bitig.forensic.GeneralImpostors` (bu sayfa), Q'yu sizin oluşturduğunuz öznitelik matrislerindeki tek tek sahte yazar **belgeleriyle** karşılaştırır. `bitig run` (`kind: verify`) ve Adli Laboratuvar Vakaları tarafından kullanılan `bitig.methods.imposters.GeneralImposters` ise kendi MFW uzayını kurar ve Q'yu yazar **merkezleriyle** karşılaştırır. İkisi de varsayılan olarak her yinelemede `ceil(sqrt(havuz))` sahte yazar örnekler ve [0, 1] aralığında kalibre edilmemiş bir kazanma oranı döndürür — bunu şans düzeyine göre okuyun, asla olabilirlik oranı olarak değil. Yalnızca derlem düzeyindeki uygulama `chance` (= `1/(1+m)`) değerini ve bir `verified` bayrağını raporlar; `threshold` varsayılan olarak şans ile 1'in ortasıdır ve şans düzeyini aşmalıdır (daha düşük bir değer `ValueError` verir). Puanları farklıdır; bir eşleşme testi, belirsiz olmayan durumlarda aynı sonuca vardıklarını denetler.
 
+`chance` yalnızca her yazarın eğitim belgesi sayısı aynı olduğunda sinyalsiz kazanma oranıdır. Aksi halde derlem düzeyindeki uygulama bir `UserWarning` verir ve sayıları `training_documents_per_author` içinde listeler. Derlemde bulunmayan `target_ids` için `ValueError` verir.
+
 ## Unmasking
 
-*Şu durumda kullanın:* uzun düz yazı adaylarınız (roman bölümleri, uzun denemeler, blog arşivleri) varsa ve dağılım varsayımına dayanmayan bir doğrulama istiyorsanız — doğruluk düşüş eğrisi bizzat yorumlanabilir bir delil zinciri oluşturur.
+*Şu durumda kullanın:* uzun düz yazı adaylarınız (roman bölümleri, uzun denemeler, blog arşivleri) varsa ve dağılım varsayımına dayanmayan bir doğrulama istiyorsanız — doğruluk düşüş eğrisi başlı başına yorumlanabilir bir kanıttır.
 *Şu durumda kullanmayın:* belgeleriniz kısa ise (her taraf için <~1500 sözcük) — Unmasking, çapraz doğrulamayı anlamlı biçimde çalıştırmak için yeterli parçaya ihtiyaç duyar.
-*Beklenen sonuç:* eleme turları boyunca bir doğruluk eğrisi; aynı yazara ait çiftler dik düşüş gösterir, farklı yazara ait çiftler rastgele düzeyde veya üzerinde kalır.
+*Beklenen sonuç:* eleme turları boyunca bir doğruluk eğrisi; aynı yazara ait çiftler dik düşüş gösterir, farklı yazara ait çiftlerde doğruluk yüksek kalır (küçük düşüş).
 
 Koppel & Schler (2004). Dağılım varsayımına dayanmayan, uzun metin doğrulama yöntemi. Q ve K, sözcük pencereleri halinde parçalanır; ardından yinelemeli olarak:
 

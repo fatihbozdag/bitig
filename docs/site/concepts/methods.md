@@ -61,7 +61,8 @@ weight.
 would otherwise dominate.
 
 `EderDelta` (Eder 2015) weights the i-th most frequent of n features by `(n - i) / n`;
-the columns must be in frequency order, as `MFWExtractor` returns them.
+the columns must be in frequency order, as `MFWExtractor` returns them. Other feature types raise
+a `UserWarning`.
 `EderSimpleDelta` is the summed L1 distance with no weights. It differs from
 `BurrowsDelta` (mean L1) only by the constant factor n, so it ranks candidates exactly
 as Burrows does.
@@ -91,7 +92,7 @@ ranking is identical.
 
 ## Contrast — Zeta
 
-Craig's Zeta (`ZetaClassic`) and Eder's smoothed variant (`ZetaEder`) extract the
+Craig's Zeta (`ZetaClassic`) and a variant with smoothed counts (`ZetaEder`) extract the
 vocabulary most preferred by one author group versus another.
 
 ```python
@@ -99,6 +100,15 @@ from bitig.methods.zeta import ZetaClassic
 result = ZetaClassic(group_by="author", top_k=50, group_a="Hamilton", group_b="Madison").fit_transform(corpus)
 df_a, df_b = result.tables   # top-k A-preferred / B-preferred words with proportions
 ```
+
+A word's proportion in a group is the share of the group's **whole documents** that contain it.
+bitig does not cut texts into equal-sized segments first, as Craig & Kinney (2009) do, so a longer
+text contains more words simply by being longer. Use texts of similar length, or split them into
+equal parts before loading.
+
+Give `group_a` and `group_b` together or not at all (default: the two groups with the most
+documents). Unknown or identical groups raise `ValueError`. Words with equal scores are listed
+alphabetically, which also decides which of them make the `top_k` cut.
 
 ### ZetaClassic
 `ZetaClassic(group_by=..., top_k=..., group_a=..., group_b=...)`
@@ -113,12 +123,15 @@ proportion-in-B; large differences are the distinctive vocabulary.
 ### ZetaEder
 `ZetaEder(group_by=..., top_k=..., group_a=..., group_b=...)`
 
-*Use when:* you want Zeta with the Eder (2017) smoothing — add-0.5 smoothing of the
-per-group document counts, which shrinks very rare words toward the middle instead of
-letting zero counts dominate.
+*Use when:* your two groups differ in size and you want the proportions smoothed: each is
+`(count + 0.5) / (n + 1)`, which pulls it toward 0.5, more strongly in the smaller group.
 *Don't use when:* you're reproducing Burrows/Craig-era results for comparison; use
 `ZetaClassic` for historical parity.
-*Expect:* same output shape as `ZetaClassic`; smoother ranking near the tails.
+*Expect:* same output shape as `ZetaClassic`. With two groups of equal size n, every score is the
+classic score times n / (n + 1), so the ranking is the same apart from the order of tied words.
+
+Despite its name this is not `zeta.eder` of the R package stylo, which computes
+(p_A − p_B) / (p_A + p_B) and drops words scoring +1 or −1. The two word lists are not comparable.
 
 ## Dimensionality reduction
 
@@ -163,7 +176,8 @@ distances between feature vectors as literally as possible — good for interpre
 *Don't use when:* you have a large corpus (>500 docs); MDS scales poorly.
 *Expect:* `coordinates` (n_docs × n_components) + `stress` (lower = better fit).
 Metric MDS is the default; with scikit-learn ≥ 1.8 pass `metric_mds=False` for
-non-metric MDS (the old `metric=True/False` raises a `FutureWarning`).
+non-metric MDS (the old boolean `metric=True/False` is deprecated
+since 1.8 and rejected by 1.10).
 
 ## Clustering
 
@@ -212,12 +226,14 @@ confidence). Requires `bitig[cluster]`.
 
 *Use when:* you want robustness evidence for a dendrogram — repeatedly resample the
 MFW feature set and see which clades survive.
-*Don't use when:* you need one quick visualisation; bootstrap runs many Delta +
-clustering cycles and is slow.
+*Don't use when:* you need one quick visualisation; bootstrap runs many feature-extraction +
+clustering cycles.
 *Expect:* a Newick consensus tree with clade-support values. Each replicate also
 subsamples documents (`subsample`, default 0.8), so a clade's support is the fraction of
 trees **containing all of its members** in which it appears as a clade. Clades with
 support strictly above `support_threshold` (default 0.5, majority rule) form the tree.
+Each tree uses z-scored MFW and Ward linkage on Euclidean distances. Document names with
+spaces, commas, parentheses or similar characters are quoted in the Newick string.
 
 Eder (2017) bootstraps across MFW bands; bitig additionally subsamples documents, which
 Eder's method does not.
@@ -248,9 +264,13 @@ Three CV strategies (`cv_kind`):
   the target is **not** the author (e.g. period, genre, L1 group): pass the per-document
   author as `groups_from`, so every test document comes from an author the model never
   saw and the score cannot ride on author identity. For attribution (target = author),
-  leave-one-author-out holds out a class absent from training; when `groups_from` is a
-  one-to-one relabelling of `y` it raises `ValueError`.
+  leave-one-author-out holds out a class absent from training; when every class of `y`
+  occurs in only one group (a relabelling, or a coarsening such as nationality for authors)
+  it raises `ValueError`.
 - `leave_one_text_out` — LeaveOneOut
+
+`"hgbm"` needs at least 2 × `min_samples_leaf` (by default 40) documents in each training fold to
+make any split, and warns when a fold is smaller.
 
 ## Bayesian
 
@@ -259,8 +279,9 @@ Three CV strategies (`cv_kind`):
 
 *Use when:* you want posterior probabilities over N candidate authors with principled
 Dirichlet smoothing — the Wallace–Mosteller Federalist approach.
-*Don't use when:* your features are z-scored (it expects raw counts; use
-`MFWExtractor(scale="none")`).
+*Don't use when:* your features are scaled. It expects raw counts
+(`MFWExtractor(scale="none")`): z-scores are refused, and `"l1"` frequencies are so small that
+the prior swamps them.
 *Expect:* `predict_proba` returns per-document posterior probability vectors over
 candidates. No need for `bitig[bayesian]` — this variant is pure NumPy.
 
@@ -276,8 +297,9 @@ fast screening method (MCMC sampling is slow; use a frequentist Zeta first).
 group labels `groups` and fits one model per column of `fm` (two or more groups are
 allowed). It returns a dict `{"results": [...]}`, one entry per feature, holding the
 arviz summary of the group means (`mu_group`) and SDs (`sigma_group`) on the
-standardised feature scale, plus the mean and SD to map back. Requires
-`bitig[bayesian]`.
+standardised feature scale, plus the mean and SD to map back. `divergences` counts the
+divergent transitions; a `UserWarning` is raised when there are any. NaN or infinite values
+raise `ValueError`. Requires `bitig[bayesian]`.
 
 ## Forensic methods
 

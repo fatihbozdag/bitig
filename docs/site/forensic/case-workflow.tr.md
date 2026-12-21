@@ -52,6 +52,8 @@ içerir:
 - ayarlar: `recipe`, `mode`, `overrides`
 - kayıtlı delil (yol, `sha256`, boşluğa göre token sayısı, rol, yazar)
 - `study_hash`, `corpus_hash`, `runs`, `latest_run` ve `latest_run_state_hash`
+- `latest_run_manifest_hash`: en son çalıştırmanın dosyalarının özet değeri. Eski bitig
+  sürümlerinin kaydettiği çalıştırmalarda bulunmaz.
 - imza alanları
 - yalnızca ekleme yapılabilen `custody_log`
 - `forked_from`
@@ -207,7 +209,7 @@ bitig case list --cases-dir cases
 hesaplar ve `case.json` dosyasına kaydeder. Şunları reddeder:
 
 - zaten var olan bir hedef dosyayı;
-- diğer rol altında zaten kayıtlı bir dosya kökünü. Dosya kökü çalıştırmadaki belge
+- hangi rol altında olursa olsun zaten kayıtlı bir dosya kökünü. Dosya kökü çalıştırmadaki belge
   kimliğidir, bu yüzden `questioned/alice.txt` ile `known/alice.txt` birlikte var olamaz;
 - imzalı bir vakada yapılan her değişikliği.
 
@@ -291,7 +293,7 @@ biridir:
 |---|---|
 | `succeeded` | Her yöntem bir sonuç üretti; çalıştırma `latest_run` olur. |
 | `partial` | Bazı yöntemler `error.txt` yazdı; çalıştırma yine de kaydedilir. |
-| `failed` | Hiçbir yöntem başarılı olmadı; çalıştırma dizini diskte kalır ama **kaydedilmez**. |
+| `failed` | Hiçbir yöntem başarılı olmadı ya da analiz bitti ama çalıştırma sırasında vaka değiştirildiği için kaydedilemedi. Çalıştırma dizini diskte kalır ama **kaydedilmez**. |
 | `blocked` | Bir ön koşul çalıştırmayı reddetti; hiçbir şey yürütülmedi. |
 
 `bitig case run` her yöntem için `✓` ya da (hatasıyla birlikte) `✗` yazdırır, ardından
@@ -305,8 +307,8 @@ biridir:
 
     `overrides` içinde açıkça verilmiş bir `target_ids` listesi tam olarak kayıtlı
     sorgulanan belgeleri adlandırmalıdır. Böyle bir liste ya siz ayarladığınız için ya da
-    daha eski bir bitig sürümü `set_param` çağrısında onu dondurduğu için oradadır. Liste
-    bir sorgulanan belgeyi dışarıda bırakıyorsa ya da kayıtlı bir sorgulanan belge
+    daha eski bir bitig sürümü `set_param` çağrısında veya *Custom* düzenleyicisi
+    kaydedilirken onu dondurduğu için oradadır. Liste bir sorgulanan belgeyi dışarıda bırakıyorsa ya da kayıtlı bir sorgulanan belge
     olmayan bir kimlik içeriyorsa, çalıştırma hiçbir şey yürütülmeden engellenir:
 
     ```text
@@ -321,8 +323,9 @@ biridir:
 ## Raporlar
 
 `bitig.report.case_report.build_case_report(case)` imzasız bir vaka için
-`report/draft.html` dosyasını oluşturur. Arayüzün Report adımı bu raporu gösterir.
-Forensic ya da research şablonu vakanın kipine göre seçilir.
+`report/draft.html` dosyasını oluşturur. Forensic ya da research şablonu vakanın kipine
+göre seçilir. Arayüzün Report adımı bu dosyayı göstermez, kendi ekran özetini gösterir
+(bkz. [Grafik arayüzde](#grafik-arayuzde)).
 
 - **Forensic rapor**:
     - soru, öne çıkan değerler, yöntem paragrafı ve şekiller;
@@ -337,8 +340,19 @@ Forensic ya da research şablonu vakanın kipine göre seçilir.
   oranı, Hp/Hd hipotezleri ve sözel ölçek yalnızca sonuç gerçekten kalibre edilmiş bir
   `lr` ya da `log_lr` içerdiğinde görünür. Bunu nasıl elde edeceğiniz için bkz.
   [Kalibrasyon](calibration.md).
-- **Research rapor**: araştırma sorusu (reçete), öne çıkan sonuç, yöntemler, şekiller,
-  kayıtlı delil ve delil zinciri günlüğü.
+  Bir çalıştırma var ama doğrulama okunabilir bir sonuç üretmediyse rapor, yazarlık
+  hakkında bir ifade içermediğini belirtir.
+- **Research rapor**:
+    - araştırma sorusu (reçete), öne çıkan sonuç, yöntemler ve şekiller;
+    - Delta ve Bayesçi sonuçlarda her belge için en yakın aday, kalibre edilmemiş olarak
+      etiketli;
+    - Zeta için her grubun öne çıkan sözcükleri;
+    - kayıtlı delil (rol, dosya, token sayısı, özet değeri), delil zinciri günlüğü ve çatal
+      notu.
+
+Çalıştırmada raporun betimlemediği sonuçlar ya da başarısız yöntemler varsa iki raporda da
+*Other methods in this run* bölümü bulunur. Delil, ayarlar ya da delil zinciri günlüğü en son
+çalıştırmadan sonra değiştiyse taslak *Results out of date* uyarısıyla başlar.
 
 `build_case_report(case, format="pdf")` WeasyPrint ile `report/final.pdf` dosyasını
 yazar. Bunun için `pip install "bitig[reports]"` gerekir; arayüzde bunun için bir *Export
@@ -356,8 +370,11 @@ Aşağıdakilerin hepsi sağlanmadıkça imzalama reddedilir (`Cannot sign: …`
 
 - delil kayıtlı;
 - delil zinciri sağlam;
+- `evidence/` altında kayıt dışı dosya yok;
 - `study.yaml` düzenlenmemiş;
-- başarılı bir çalıştırma var;
+- başarılı bir çalıştırma var ve içindeki her `result.json` mevcut ve okunabilir;
+- çalıştırmanın dosyaları kaydedildiğinden beri değişmemiş (`latest_run_manifest_hash`
+  değeri olan çalıştırmalarda denetlenir);
 - bu çalıştırma **güncel** vaka durumu üzerinde hesaplanmış. Çalıştırmadan sonra delili
   yeniden onaylarsanız ya da ayarları değiştirirseniz önce yeniden çalıştırmanız gerekir.
 
@@ -375,7 +392,7 @@ Ayrıca `report/signed.json` dosyasını yazar:
 `case.json` dosyasına `signed: true` en son yazılır. Herhangi bir adım başarısız olursa
 vaka imzasız kalır. İmzalamadan sonra vaka **salt okunurdur**: delil eklemek, parametre
 değiştirmek, çalıştırmak ve yeniden onaylamak "Fork it for further work" mesajıyla
-reddedilir. Önceki çalıştırmalar, `draft.html` ve dışa aktarılan `final.pdf` mühürün
+reddedilir. Önceki çalıştırmalar, `draft.html` ve dışa aktarılan `final.pdf` mührün
 kapsamında değildir.
 
 ### Null ve HMAC
@@ -409,7 +426,7 @@ bitig case verify <id> [--key ANAHTAR] --cases-dir cases
 | `case_state_hash` | kanonik vaka durumunda herhangi bir şey değiştiğinde |
 | `report_html_hash` | `signed.html` değiştiğinde ya da eksik olduğunda |
 | `run_outputs` | mühürlü çalıştırmadaki bir dosya değiştirildiğinde, silindiğinde ya da eklendiğinde; `latest_run` değiştiğinde; ya da mühür `run_manifest` öncesine aitse ("legacy seal", bitig 0.3.1 ve öncesi) |
-| `unregistered_files` | `evidence/` altında hiç kaydedilmemiş bir dosya olduğunda (bu dosya mühürün kapsamında **değildir**) |
+| `unregistered_files` | `evidence/` altında hiç kaydedilmemiş bir dosya olduğunda (bu dosya mührün kapsamında **değildir**) |
 | `evidence_custody` | bir delil dosyası kayıtlı özet değeriyle artık eşleşmediğinde ya da eksik olduğunda |
 | `signer` | `case.json` içindeki `signed_by` / `signed_at`, `signed.json` ile farklı olduğunda |
 | `signature` | `case.json` ve `signed.json` içindeki eklenti kimlikleri uyuşmadığında; HMAC imzası eksik ya da geçersizse; ya da `--key` verildiği halde mühürde imza yoksa. Anahtar olmadan denetlenen bir HMAC imzası `✗` değil `?` ile işaretlenir. |
@@ -476,10 +493,11 @@ tutar:
 
 - üst vakanın kimliği, zaman ve üst vakanın `case_state_hash` değeri;
 - üst vakanın kayıtlı delil özet değerleri;
-- varsa delil zinciri uyuşmazlıkları.
+- varsa delil zinciri uyuşmazlıkları;
+- varsa üst vakanın kendi `custody_log` ve `forked_from` kayıtları.
 
-`forked_from` çatalın mühürlü durumunun bir parçasıdır ve rapor bununla ilgili bir not
-yazdırır.
+`forked_from` çatalın mühürlü durumunun bir parçasıdır; rapor çatal zincirinin tamamını ve
+her kaynak vakanın yeniden onaylanan değişikliklerini yazdırır.
 
 Kaynak vaka delil zinciri denetiminden geçemezse çatallama **reddedilir**: kopyalama,
 değiştirilmiş dosyalara temiz bir vakada yeni özet değerleri verirdi.
@@ -507,18 +525,27 @@ Arayüzde çatallama düğmesi yoktur. Arayüzün mesajları `bitig case fork` k
 ## Grafik arayüzde
 
 `bitig gui` için `pip install "bitig[gui]"` gerekir. Vaka listesine (`/case`) ve *New
-case* düğmesine ulaşmak için *Forensic Lab →* bağlantısını açın. Beş adım şunlardır:
+case* düğmesine ulaşmak için *Forensic Lab →* bağlantısını açın. Yeni bir vaka için başlık ve
+inceleyen kişi gerekir. Beş adım şunlardır:
 
 - **Evidence**: sorgulanan ve bilinen dosyaları kaydedin (bilinen dosyalar bir yazar
-  etiketi ister), control referansını ayarlayın, delil zinciri durumunu görün ve
-  değişmiş dosyaları yeniden onaylayın. *Add file* yerel dosya seçiciyi kullanır, bu
+  etiketi ister), control referansını ayarlayın, delil zinciri durumunu görün, değişmiş
+  dosyaları yeniden onaylayın ve `evidence/` altındaki kayıt dışı dosyaları görün. *Add file* yerel dosya seçiciyi kullanır, bu
   yüzden `--no-native` altında devre dışıdır.
 - **Method**: bir reçete kutucuğu seçin, parametrelerini çekmecede düzenleyin ya da
-  `study.yaml` için *Custom* düzenleyicisini açın.
+  `study.yaml` için *Custom* düzenleyicisini açın. Yeni bir reçete, çekmecede *Save*
+  düğmesine bastığınızda uygulanır ve geçerli ayarları siler. *Cancel* hiçbir şeyi
+  değiştirmez.
 - **Run**: `perform_run` çalıştırır ve başarılı ya da başarısız olan yöntemleri listeler.
-- **Findings**: en son çalıştırmanın sonuçlarını gösterir.
-- **Report**: taslak raporu gösterir; *Export PDF*, *Sign & lock* (yalnızca Null
-  eklentisi) ve *Verify seal* (isteğe bağlı HMAC anahtarı) düğmeleri vardır.
+- **Findings**: en son çalıştırmanın sonuçlarını ve şekillerini gösterir. Birden çok belge
+  sorgulandıysa her birinin General Impostors puanını listeler. Delta için yazar etiketi
+  olmayan her belgenin en yakın adayını, kalibre edilmemiş olarak işaretleyip listeler.
+- **Report**: bir ekran özeti gösterir (öne çıkan sonuç, yöntem, çatal notu ve yeniden
+  onaylanan delil değişiklikleri; forensic vakalarda ayrıca delil). Tam rapor `draft.html`
+  ya da PDF'tir. Adımda *Export PDF*, *Sign & lock* (yalnızca Null eklentisi) ve *Verify
+  seal* (isteğe bağlı HMAC anahtarı; yalnızca imzalı vakalar) düğmeleri vardır.
+
+Vaka en son çalıştırmadan sonra değiştiyse Findings ve Report bir uyarı gösterir.
 
 ## Sırada ne var
 

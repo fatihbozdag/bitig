@@ -26,10 +26,24 @@ python -m spacy download en_core_web_trf      # transformer işlem hattı (en y�
 python -m spacy download en_core_web_sm        # küçük işlem hattı (çok daha hızlı, daha düşük doğruluk)
 ```
 
-Ardından çalışmanızda `preprocess.spacy.model` ile bu modeli belirtin ya da `bitig ingest`
-komutuna `--spacy-model` geçirin. İngilizce dışındaki diller için uygun işlem hattını indirin
+Ardından `bitig ingest` komutuna `--spacy-model`, Python çıkarıcılarına ise `spacy_model=`
+geçirin (`bitig run` ayrıştırma yapmaz ve model gerektirmez). İngilizce dışındaki diller için uygun işlem hattını indirin
 (`de_dep_news_trf`, `es_dep_news_trf`, `fr_dep_news_trf`); Türkçe farklı biçimde ele alınır
 (aşağıya bakın).
+
+## `*_trf` modelleri torch 2.16 ile hata veriyor
+
+```
+AttributeError: module 'torch.jit' has no attribute 'script'
+```
+
+spaCy'nin `*_trf` modelleri, torch 2.16'da kaldırılan `torch.jit.script` işlevine gereksinim
+duyan curated-transformers 0.1.x'i kullanır. Daha eski bir torch kurun ya da torch
+gerektirmeyen `en_core_web_sm` gibi küçük bir model kullanın:
+
+```bash
+uv pip install "torch<2.16"
+```
 
 ## `ImportError: requires the optional ... extra`
 
@@ -41,7 +55,7 @@ Bir içe aktarma hatasıyla karşılaşırsanız ilgili eklentiyi kurun:
 | `cluster` | UMAP indirgeme, HDBSCAN kümeleme | `uv pip install "bitig[cluster]"` |
 | `bayesian` | PyMC ile hiyerarşik grup karşılaştırması (NumPy tabanlı Wallace–Mosteller yazar tespit modeli eklenti **gerektirmez**) | `uv pip install "bitig[bayesian]"` |
 | `embeddings` | sentence-transformers ve bağlamsal BERT çıkarıcıları | `uv pip install "bitig[embeddings]"` |
-| `viz` | Plotly / kaleido / ete3 etkileşimli ve ağaç şekilleri | `uv pip install "bitig[viz]"` |
+| `viz` | Plotly ile etkileşimli şekiller ve bunları durağan görüntü olarak dışa aktarmak için kaleido | `uv pip install "bitig[viz]"` |
 | `interactive` | Yalnızca Plotly, etkileşimli şekiller için | `uv pip install "bitig[interactive]"` |
 | `reports` | WeasyPrint ile PDF dışa aktarımı | `uv pip install "bitig[reports]"` |
 | `gui` | NiceGUI + pywebview masaüstü arayüzü | `uv pip install "bitig[gui]"` |
@@ -50,7 +64,7 @@ Bir içe aktarma hatasıyla karşılaşırsanız ilgili eklentiyi kurun:
 
 ## Türkçe kurulumu ve sürüm sabitlemeleri
 
-Türkçe çözümleme, `spacy-stanza` ile sarmalanan Stanford Stanza (BOUN treebank'ı) üzerinden
+Türkçe çözümleme, `spacy-stanza` ile sarmalanan Stanford Stanza (IMST treebank'ı) üzerinden
 yapılır. Üst akıştaki yığın yalnızca dar bir sürüm aralığında çalıştığı için `bitig[turkish]`
 eklentisi bağımlılıklarını bilinçli olarak **sabitler**:
 
@@ -72,9 +86,11 @@ python -c "import stanza; stanza.download('tr')"
 
 Notlar:
 
-- Türkçe model kümesi ilk indirmeden sonra diskte yaklaşık 700 MB yer kaplar.
-- Türkçe için `preprocess.spacy.backend` ayarlamanız **gerekmez**; bitig `spacy_stanza`
-  arka ucunu derlemin dilinden kendiliğinden belirler.
+- Türkçe model kümesinin indirme boyutu yaklaşık 340 MB'dir; diskte yaklaşık 700 MB yer kaplar.
+- `bitig ingest --language tr` ve `SpacyPipeline(language="tr")`, `spacy_stanza` arka ucunu
+  kendiliğinden seçer. Sözcük türü (POS), bağımlılık ve cümle uzunluğu çıkarıcıları seçmez:
+  bunlar adı verilen bir spaCy modelini yükler ve Stanza'yı kullanamaz
+  (bkz. [Diller](concepts/languages.md)).
 
 ## PDF dışa aktarımı başarısız (WeasyPrint)
 
@@ -98,5 +114,12 @@ bir sistem bağımlılığı yoktur; yalnızca PDF dışa aktarımı bu kitaplı
 
 ## Hâlâ çözemediniz mi?
 
-Tam hata izini (traceback), Python sürümünüzü (`bitig info`) ve çalıştırdığınız komutu
+CLI çoğu hatayı tek bir `error:` satırı olarak yazdırır. Tam hata izini (traceback) görmek için
+`BITIG_DEBUG=1` ayarlayın:
+
+```bash
+BITIG_DEBUG=1 bitig run study.yaml
+```
+
+Bu hata izini, Python sürümünüzü (`bitig info`) ve çalıştırdığınız komutu
 içeren bir kayıt açın: <https://github.com/fatihbozdag/bitig/issues>.

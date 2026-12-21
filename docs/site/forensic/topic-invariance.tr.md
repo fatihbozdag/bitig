@@ -46,7 +46,7 @@ fm = extractor.fit_transform(corpus)
 
 ## Stamatatos bozunumu
 
-*Şu durumda kullanın:* içerik sözcüklerini yer tutucu ile değiştirerek agresif konu kaldırma istiyorsunuz — işlev sözcükleri, morfoloji ve noktalama korunur.
+*Şu durumda kullanın:* içerik sözcüklerini yer tutucu ile değiştirerek agresif konu kaldırma istiyorsunuz — işlev sözcükleri, noktalama ve (DV-MA modunda) sözcük uzunluğu korunur.
 *Şu durumda kullanmayın:* aşağı akışta herhangi bir içerik sözcüğü sinyaline ihtiyaç duyuyorsanız (örn., ayırt edici sözcük dağarcığı üzerinde Zeta).
 *Beklenen sonuç:* mevcut herhangi bir çıkarıcıya geçirdiğiniz yeni bir `Corpus` nesnesi. Her iki mod da işlev-sözcük listesinde olmayan her sözcüğü maskeler; `"dv_ma"` (varsayılan) maskelenen sözcüğün uzunluğunu korur, `"dv_sa"` onu tek bir `*`'a indirger. Hiçbir mod POS etiketlerine bakmaz.
 
@@ -73,6 +73,8 @@ fm = MFWExtractor(n=200, scale="zscore").fit_transform(distorted)
 ### Kısaltmalar
 
 `_TOKEN_RE` ve yerleşik işlev-sözcük listesi, yaygın İngilizce kısaltmaları (`don't`, `it's`, `we'll`, `they've`, …) olduğu gibi korur. `o'clock` ve kesme işareti içeren diğer içerik sözcükleri, parçalara ayrılmak yerine tek bir bitişik dize olarak maskelenir (ör., `*******`).
+
+Yalnızca düz kesme işareti (`'`) tanınır. Tipografik kesme işaretiyle (`’`, U+2019) yazılmış bir kısaltma kısmen maskelenir: `don’t`, DV-MA modunda `***’*` olur. Bozunumdan önce tüm belgelerde `’` yerine `'` koyun.
 
 ### Özel işlev-sözcük listesi
 

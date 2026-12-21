@@ -12,7 +12,10 @@ labelled in `metadata.tsv` following the canonical consensus (Mosteller &
 Wallace 1964; subsequent scholarship). Each file keeps only the essay body,
 from the salutation "To the People of the State of New York" on: the
 Gutenberg header (paper number, title, newspaper and date, author byline) is
-stripped, so the author names cannot leak into the features.
+stripped, so the author names cannot leak into the features. Five files (36,
+56, 68, 70, 77) still end with a short Gutenberg editorial note marked `E1`,
+and all of them except No. 68 keep both variant readings of the passage it
+refers to.
 
 | Author                | Count |
 |-----------------------|-------|
@@ -26,8 +29,7 @@ stripped, so the author names cannot leak into the features.
 
 ```bash
 # From the repository root
-uv pip install -e ".[dev,embeddings,bayesian]"
-python -m spacy download en_core_web_sm
+uv pip install -e .   # no extras or spaCy model needed for this example
 
 # Run the full study (Delta / Zeta / PCA / Ward / Consensus)
 bitig run examples/federalist/study.yaml --name demo

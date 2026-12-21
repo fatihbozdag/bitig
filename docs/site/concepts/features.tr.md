@@ -23,7 +23,7 @@ Temel özellikler:
 
 ## Mevcut çıkarıcılar
 
-`bitig`'dan içe aktarın:
+`bitig`'den içe aktarın:
 
 | Çıkarıcı | Girdi | Çıktı |
 |---|---|---|
@@ -92,7 +92,8 @@ duyarlıdır.
 `_trf` modeli içerir) ya da belgeler çok kısaysa.
 *Beklenen sonuç:* POS n-gramları üzerinde yoğun sayım matrisi. `tagset="coarse"`
 (varsayılan) Universal POS etiketlerini kullanır (`token.pos_`; daha az boyut);
-`tagset="fine"` modelin ince taneli etiketlerini kullanır (`token.tag_`).
+`tagset="fine"` modelin ince taneli etiketlerini kullanır (`token.tag_`). Başka bir `tagset`
+değeri hata verir.
 
 #### DependencyBigramExtractor
 `DependencyBigramExtractor(spacy_model="en_core_web_trf", lowercase=True)`
@@ -124,7 +125,8 @@ karıştırıyorsa — dile özgü sözcük listesi uygulanmaz.
 çıkarılmışsa (örn. düzeltme yapılmamış OCR çıktısı).
 *Beklenen sonuç:* Python'un `string.punctuation` dizisindeki her karakter için bir sütun
 içeren, ham sayımlardan oluşan `(n_docs, 32)` matris. `scale` argümanı almaz; belgelerin
-uzunlukları farklıysa sonradan normalize edin.
+uzunlukları farklıysa sonradan normalize edin. Tipografik tırnaklar, tireler ve üç nokta
+karakteri ile `« »` ve `¿ ¡` sayılmaz; bunları kullanan metinleri önce normalleştirin.
 
 #### ReadabilityExtractor
 `ReadabilityExtractor(indices=None, language=None)`
@@ -145,7 +147,8 @@ ile dilin varsayılanı kullanılır — İngilizce için `flesch`, `flesch_kinc
 standart sapma ve çarpıklığını — istediğinizde. Küçük ama güçlü bir stilistik sinyal.
 *Şu durumda kullanmayın:* metinde yoğun cümle sınırı hataları varsa (örn. BÜYÜK HARFLE
 yazılmış hukuki metin çoğu cümle bölücüyü bozar).
-*Beklenen sonuç:* `mean`, `sd`, `skew` sütunlarından oluşan `(n_docs, 3)` matris.
+*Beklenen sonuç:* `mean`, `sd`, `skew` sütunlarından oluşan `(n_docs, 3)` matris. Uzunluklar,
+noktalama dahil spaCy belirteçleriyle ölçülür.
 
 #### LexicalDiversityExtractor
 `LexicalDiversityExtractor(indices=("ttr", "yules_k"))`
@@ -174,6 +177,9 @@ büyüklükteki derlemler için yeterince hızlı.
 çıkarımı yavaştır) ya da yorumlanabilirlik önemliyse (bu vektörler opaktır).
 *Beklenen sonuç:* `(n_docs, embedding_dim)` yoğun matris. `model=None` ile model,
 uydurma sırasında dile göre seçilir (İngilizce: `sentence-transformers/all-mpnet-base-v2`).
+Havuzlamayı modelin kendi havuzlama katmanı belirler; `pool` şu anda burada etkisizdir.
+Havuzlamayı seçmek için `ContextualEmbeddingExtractor` kullanın. Her belge tek bir metin olarak
+kodlanır ve modelin en büyük dizi uzunluğunu aşan metin atılır; uzun belgeleri önce bölün.
 `bitig[embeddings]` gerektirir.
 
 #### ContextualEmbeddingExtractor
@@ -185,22 +191,37 @@ yapılandırılabilir havuzlama (`pool="mean"`, `"cls"` veya `"max"`) ile dile �
 *Şu durumda kullanmayın:* belirli bir modelin temsilini gerektirmiyorsanız —
 daha hafif ve hızlı bir varsayılan için `SentenceEmbeddingExtractor` kullanın.
 *Beklenen sonuç:* `(n_docs, hidden_dim)` yoğun matris. `model=None` ile model dile göre
-seçilir (İngilizce: `bert-base-uncased`; Türkçe: `dbmdz/bert-base-turkish-cased`).
+seçilir (İngilizce: `bert-base-uncased`; Türkçe: `dbmdz/bert-base-turkish-cased`). Her
+belgenin yalnızca ilk `max_length` belirteci (varsayılan 512) kullanılır; uzun belgeleri önce
+bölün.
 `bitig[embeddings]` gerektirir.
 
 ## Öznitelikleri birleştirme
 
-Çok öznitelikli matris oluşturmanın iki yolu:
+Matrisleri yalnızca Python API'si birleştirebilir. Bir `study.yaml` birden çok öznitelik
+tanımlayabilir, ancak her yöntem bunlardan birini kullanır.
 
 ### Python
 
 ```python
+from dataclasses import replace
+
+import numpy as np
+from sklearn.preprocessing import StandardScaler
+
 from bitig import MFWExtractor, PunctuationExtractor
 
 mfw = MFWExtractor(n=200, scale="zscore").fit_transform(corpus)
 punct = PunctuationExtractor().fit_transform(corpus)
+
+# Noktalama ham sayım olarak gelir: karakter başına orana çevirin, sonra z-puanlayın.
+lengths = np.array([[len(d.text)] for d in corpus.documents])
+punct = replace(punct, X=StandardScaler().fit_transform(punct.X / lengths))
 combined = mfw.concat(punct)  # (n_docs, n_mfw + n_punct)
 ```
+
+Ölçekleme adımı olmadan ham sayımlar tüm uzaklıklara baskın gelir: Federalist derleminde 32
+noktalama sütunu, birleşik matrisin varyansının %95'ini taşır; ölçekleme ile bu pay %5'tir.
 
 ### study.yaml
 
@@ -214,7 +235,9 @@ features:
     type: punctuation
 ```
 
-Yöntemler öznitelik kimliklerine başvurabilir; çalıştırıcı her matrisi bir kez oluşturur ve yeniden kullanır.
+Yöntemler bir özniteliğe kimliğiyle başvurur; çalıştırıcı her matrisi bir kez oluşturur ve yeniden
+kullanır. Bir yöntemin `features` değeri listeyse yalnızca ilk öğe kullanılır ve `bitig run` uyarı
+verir.
 
 ## Adli dilbilim öznitelik çıkarıcıları
 
@@ -234,7 +257,7 @@ Varsayılan `categories=None` yedi kategorinin tümünü tutar, yani filtreleme 
 
 Sapkota ve ark. 2015, konular arasında en iyi sonucu ek + noktalama n-gramlarının
 verdiğini bulmuştur; bu alt küme için `categories=("prefix", "suffix", "punct")` değerini
-açıkça verin.
+açıkça verin. `categories` bir liste ya da demet olmalıdır.
 
 #### distort_corpus
 `distort_corpus(corpus, mode="dv_ma")`
@@ -253,10 +276,11 @@ Bkz. [Konu-değişmez öznitelikler](../forensic/topic-invariance.md).
 ## Ölçekleme
 
 `MFWExtractor`, `CharNgramExtractor`, `WordNgramExtractor`, `FunctionWordExtractor` ve
-`CategorizedCharNgramExtractor` `scale ∈ {"none", "zscore", "l1", "l2"}` parametresini kabul eder:
+`CategorizedCharNgramExtractor` `scale ∈ {"none", "zscore", "l1", "l2"}` parametresini kabul eder.
+`None` dahil başka her değer uydurma (`fit`) sırasında hata verir.
 
 - `none` — ham sayımlar. Bayesian Wallace–Mosteller için kullanın.
-- `l1` — satırlar, tutulan öznitelikler üzerinde toplamı 1 olacak şekilde normalize edilir. Zeta-benzeri karşıtlık yöntemleri için kullanın.
+- `l1` — satırlar, tutulan öznitelikler üzerinde toplamı 1 olacak şekilde normalize edilir. Bu öznitelikler arasındaki oranları istediğinizde kullanın.
 - `l2` — birim normlu satırlar. Kosinüs tabanlı uzaklıklar için kullanın.
 - `zscore` — eğitim ortalamaları / standart sapmalarına göre sütun bazında z-puanı (Stylo kuralı). MFW için z-puanlanan değerler göreli frekanslardır: `sayım / belgedeki toplam sözcük sayısı` (`FunctionWordExtractor` için de aynı); karakter ve sözcük n-gramlarında payda belgedeki toplam n-gram sayısıdır. `CategorizedCharNgramExtractor` ham sayımları z-puanlar. **Burrows Delta için zorunludur.**
 

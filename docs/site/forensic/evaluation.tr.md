@@ -1,6 +1,6 @@
 # Değerlendirme (PAN paketi)
 
-Adli yayınlar ve mahkemeler ham doğruluktan fazlasını bekler. bitig, standart PAN doğrulama görevi metrik menüsünü tek bir çağrının arkasında sunar.
+Adli yayınlar ve mahkemeler ham doğruluktan fazlasını bekler. bitig, PAN doğrulama görevinden AUC, c@1, F0.5u ve Brier metriklerini, ayrıca ECE ve C_llr'yi tek bir çağrıyla hesaplar. PAN'ın ayrıca raporladığı F1 ve tüm metriklerin ortalaması `PANReport` içinde yoktur.
 
 ## Tek çağrı değerlendirme
 
@@ -40,7 +40,7 @@ $$
 
 *yanıtsız* denemeler `|p − 0.5| ≤ margin` olan denemelerdir. Varsayılan margin = 0 ile, PAN değerlendiricisinde olduğu gibi tam olarak `p = 0.5` yanıtsızdır; böyle çıktılar yoksa c@1 doğruluğa eşittir. Pozitif bir margin çekimser bandı genişletir ancak PAN ile karşılaştırılamaz.
 
-PAN doğrulama paylaşımlı görevi, çekinmesini bilen sistemleri ödüllendirdiği için — doğrudan "yetersiz kanıt" adli kavramıyla örtüşür — 2013'ten bu yana c@1'i birincil metrik olarak kullanmaktadır.
+PAN doğrulama görevi c@1'i 2014'ten bu yana kullanmaktadır: [2014](https://pan.webis.de/clef14/pan14-web/authorship-verification.html) ve [2015](https://pan.webis.de/clef15/pan15-web/authorship-verification.html) yıllarında son sıralama için AUC ile çarpılarak, 2020'den bu yana ise birkaç metrikten biri olarak. c@1, çekimser kalmayı bilen sistemleri ödüllendirir; bu, adli "yetersiz kanıt" kavramıyla örtüşür.
 
 ### C_llr
 
@@ -76,7 +76,7 @@ plt.ylabel("P(log-LR ≥ eşik | sınıf)")
 plt.legend()
 ```
 
-İyi ayrım yapan bir sistemde hedef CDF sağda (yüksek log-LR'ler ağırlıklı olarak hedef), hedef olmayan CDF solda birikirler.
+Adlarına rağmen `target_cdf` ve `nontarget_cdf`, log-LR değeri her eşiğe **eşit ya da ondan büyük** olan denemelerin oranını tutar; bu yüzden iki eğri de soldan sağa düşer. İyi ayrım yapan bir sistemde hedef eğrisi büyük log-LR'lere kadar yüksek kalır, hedef olmayan eğri erken düşer. Eşit hata eşiği, iki eğrinin kesiştiği yer değil, `1 - target_cdf` ile `nontarget_cdf` değerlerinin eşit olduğu yerdir.
 
 ## Referans
 
@@ -126,7 +126,7 @@ plt.legend()
 
 *Şu durumda kullanın:* olasılıksal dürüstlüğü denetlemek istiyorsanız — ECE, tahminleri iddia edilen güvene göre gruplandırır ve gerçek doğruluğun eşleşip eşleşmediğini kontrol eder.
 *Şu durumda kullanmayın:* geliştirme kümeniz küçükse (<200 deneme); ECE'nin grup tahminleri gürültülü hale gelir.
-*Beklenen sonuç:* `[0, 1]` aralığında tek bir sayı; 0 mükemmel kalibrasyon demektir.
+*Beklenen sonuç:* `[0, 1]` aralığında tek bir sayı; 0 mükemmel kalibrasyon demektir. Boş girdi ya da `[0, 1]` dışındaki olasılıklar `ValueError` verir.
 
 ::: bitig.forensic.metrics.ece
 
@@ -134,7 +134,7 @@ plt.legend()
 
 *Şu durumda kullanın:* olasılıksal sınıflandırıcılar için uygun bir puanlama kuralı istiyorsanız (LR çıktıları değil) — tahmin edilen olasılık ile gerçek değer arasındaki klasik karesel hata.
 *Şu durumda kullanmayın:* adli LR'ye özgü bir metriğe ihtiyaç duyuyorsanız — `C_llr` kullanın.
-*Beklenen sonuç:* `[0, 1]` aralığında tek bir sayı; 0 mükemmeldir.
+*Beklenen sonuç:* `[0, 1]` aralığında tek bir sayı; 0 mükemmeldir. Bu, kaybın kendisidir: [PAN 2022](https://pan.webis.de/clef22/pan22-web/author-identification.html) değerlendiricisi onun tümleyenini, yani yüksek değerin daha iyi olduğu `1 - brier` değerini raporlar. Boş girdi ya da `[0, 1]` dışındaki olasılıklar `ValueError` verir.
 
 ::: bitig.forensic.metrics.brier
 

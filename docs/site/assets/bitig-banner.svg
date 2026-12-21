@@ -47,7 +47,7 @@
   <!-- tagline separator + tagline -->
   <line x1="382" y1="275" x2="420" y2="275" stroke="url(#accent)" stroke-width="2" stroke-linecap="round"/>
   <text x="435" y="281" font-family="Georgia, 'Source Serif Pro', serif" font-size="20" fill="url(#ink)" opacity="0.88" font-style="italic">
-    a python replacement for R's Stylo — with a forensic toolkit on top
+    a python alternative to R's Stylo — with a forensic toolkit on top
   </text>
 
   <!-- origin gloss -->

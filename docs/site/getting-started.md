@@ -7,14 +7,14 @@ bitig requires Python 3.11+.
 === "uv (recommended)"
 
     ```bash
-    uv pip install bitig
+    uv pip install bitig "torch<2.16"
     python -m spacy download en_core_web_trf
     ```
 
 === "pip"
 
     ```bash
-    pip install bitig
+    pip install bitig "torch<2.16"
     python -m spacy download en_core_web_trf
     ```
 
@@ -24,7 +24,7 @@ bitig requires Python 3.11+.
 uv pip install "bitig[cluster]"     # UMAP + HDBSCAN for reduce/cluster
 uv pip install "bitig[bayesian]"    # PyMC + arviz for hierarchical models
 uv pip install "bitig[embeddings]"  # sentence-transformers + contextual BERT
-uv pip install "bitig[viz]"         # plotly, kaleido, ete3
+uv pip install "bitig[viz]"         # plotly, kaleido
 uv pip install "bitig[reports]"     # weasyprint for PDF report export
 uv pip install "bitig[gui]"         # NiceGUI + pywebview for `bitig gui`
 uv pip install "bitig[turkish]"     # Stanza backend for Turkish
@@ -32,7 +32,10 @@ uv pip install "bitig[docs]"        # mkdocs + material theme (build this site)
 ```
 
 The spaCy model is only needed for `bitig ingest` and the parse-based features in the Python
-API; `bitig run` works on raw text.
+API; `bitig run` works on raw text. The torch pin is for the `*_trf` models only: they use
+curated-transformers 0.1.x, which needs `torch.jit.script`, removed in torch 2.16. The small
+model `en_core_web_sm` needs no torch; select it with `bitig ingest --spacy-model` or
+`spacy_model=` in Python.
 
 English readability needs the CMU pronouncing dictionary, which bitig never downloads on its
 own. Install it once with `python -m nltk.downloader cmudict`; without it the readability
@@ -66,7 +69,8 @@ holds a previous run unless you pass `--overwrite`.
 
 Run from a directory with a `corpus/` folder of `.txt` files and a `corpus/metadata.tsv`
 (for example a copy of [`examples/quickstart/`](https://github.com/fatihbozdag/bitig/tree/main/examples/quickstart),
-where the disputed paper is labelled `Unknown`):
+where the disputed paper is labelled `Unknown`). In that example `metadata.tsv` sits next to
+`corpus/`, so first run `cp metadata.tsv corpus/` in your copy.
 
 ```python
 from pathlib import Path
@@ -104,9 +108,10 @@ Two ready-to-run examples ship with the repo:
 - [`examples/federalist/`](https://github.com/fatihbozdag/bitig/tree/main/examples/federalist)
   — the full 85-paper analysis reproducing the Mosteller & Wallace (1964) result.
 
-The quickstart study writes this PCA plot of the eight training papers (No. 50 is held out
-by the `role: [train]` filter and attributed separately with
-`bitig delta ... --test-filter role=test`):
+This PCA plot of the eight training papers is drawn from the quickstart study's results by
+`examples/quickstart/render_figures.py`; `bitig run` itself writes `pca/scatter.png` and
+`pca/pca_biplot.png`. (No. 50 is held out by the `role: [train]` filter and attributed
+separately with `bitig delta ... --test-filter role=test`.)
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/fatihbozdag/bitig/main/examples/quickstart/results/demo/pca/pca.png" alt="PCA of Hamilton vs Madison" style="max-width: 82%;">

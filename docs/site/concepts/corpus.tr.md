@@ -27,7 +27,9 @@ corpus = load_corpus("corpus/", metadata="corpus/metadata.tsv", strict=True)
 ```
 
 - `strict=True` (varsayılan): Üst veri satırı eksik olan her belge için hata fırlatır.
-- `strict=False`: Kısmi kapsama izin verir — yeni etiketlenmemiş bir belge geldiğinde kullanışlıdır.
+- `strict=False`: Kısmi kapsama izin verir — yeni etiketlenmemiş bir belge geldiğinde kullanışlıdır. Satırı olmayan dosyalar bir günlük uyarısında belirtilir.
+
+Diğer hücreleri boş olan bir satır yine satır sayılır; başlıktan fazla hücresi olan bir satır hata verir. Dosya, Excel ve Notepad'in yazdığı gibi bir bayt sırası işaretiyle (BOM) başlayabilir.
 
 ### Programatik olarak
 
