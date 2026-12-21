@@ -24,9 +24,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v3
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.11"
       - name: Install bitig + Turkish extras
@@ -35,19 +35,21 @@ jobs:
         run: python -c "import stanza; stanza.download('tr')"
       - name: Fail if the Turkish pipeline cannot load
         run: python -c "import spacy_stanza; nlp = spacy_stanza.load_pipeline('tr'); assert len(nlp('Bir deneme cümlesi.')) > 0"
-      - name: Run Turkish integration tests
-        run: pytest -m slow tests/integration -v
+      - name: Run Turkish integration + embedding tests
+        run: pytest -m slow tests/integration tests/features/test_embeddings.py tests/cli/test_embed_cmd.py -v
 
   european:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v3
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.11"
-      - run: uv pip install --system -e ".[dev]"
+      # spaCy's *_trf models need curated-transformers 0.1.x, which uses
+      # torch.jit.script (removed in torch 2.16).
+      - run: uv pip install --system -e ".[dev]" "torch<2.16"
       - name: Download spaCy pipelines (DE, ES, FR)
         run: |
           python -m spacy download de_dep_news_trf
@@ -65,5 +67,16 @@ jobs:
               doc = spacy.load(model)(text)
               assert len(doc) > 0 and any(t.pos_ for t in doc), model
           PY
-      - name: Run language readability unit tests
-        run: pytest tests/languages -v
+      - name: Ingest a small corpus with each pipeline
+        run: |
+          ingest() {
+            mkdir -p "$RUNNER_TEMP/$1"
+            printf '%s\n' "$3" > "$RUNNER_TEMP/$1/a.txt"
+            printf '%s\n' "$4" > "$RUNNER_TEMP/$1/b.txt"
+            bitig ingest "$RUNNER_TEMP/$1" --language "$1" --spacy-model "$2" \
+              --cache-dir "$RUNNER_TEMP/cache-$1" | tee "$RUNNER_TEMP/$1.log"
+            grep -q "2 newly parsed" "$RUNNER_TEMP/$1.log"
+          }
+          ingest de de_dep_news_trf "Das ist ein kurzer Satz." "Die Straße war gestern sehr lang."
+          ingest es es_dep_news_trf "Esta es una frase corta." "El niño leyó el libro ayer."
+          ingest fr fr_dep_news_trf "Ceci est une phrase courte." "L'élève a lu le livre hier."

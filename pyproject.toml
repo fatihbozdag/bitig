@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "bitig"
 dynamic = ["version"]
-description = "Next-generation computational stylometry — a Python replacement for R's Stylo."
+description = "Next-generation computational stylometry — a Python alternative to R's Stylo."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "BSD-3-Clause"
@@ -27,19 +27,19 @@ dependencies = [
     "scipy>=1.12",
     "pandas>=2.2",
     "pyarrow>=15",
-    "pyphen>=0.14",
-    "scikit-learn>=1.4",
+    # 1.11 removes SVC(probability=True), which the svm_* classifiers use.
+    "scikit-learn>=1.4,<1.11",
     "spacy>=3.7",
     "matplotlib>=3.8",
     "seaborn>=0.13",
-    "textstat>=0.7",
-    "typer>=0.12",
+    # textstat < 0.7.9 fails at import with a current setuptools or lacks nltk.
+    "textstat>=0.7.9",
+    "nltk>=3.8",
+    "typer>=0.15.4",
     "rich>=13",
-    "questionary>=2",
     "pyyaml>=6",
     "pydantic>=2",
     "jinja2>=3.1",
-    "joblib>=1.3",
 ]
 
 [project.optional-dependencies]
@@ -47,17 +47,18 @@ dependencies = [
 # the reduce/cluster methods. Keeping them out of the base deps means a build
 # break on a new Python doesn't sink installability for users who only touch
 # Delta / PCA / Zeta. Install with `bitig[cluster]`.
-cluster = ["umap-learn>=0.5", "hdbscan>=0.8"]
+# Earlier releases fail on scikit-learn >= 1.8 (check_array lost force_all_finite).
+cluster = ["umap-learn>=0.5.9", "hdbscan>=0.8.41"]
 bayesian = ["pymc>=5.10", "arviz>=0.17"]
 embeddings = ["sentence-transformers>=2.6", "torch>=2.2"]
-viz = ["plotly>=5.20", "kaleido>=0.2.1", "ete3>=3.1.3"]
+viz = ["plotly>=5.20", "kaleido>=0.2.1"]
 interactive = ["plotly>=5.20"]
 reports = ["weasyprint>=70"]  # 70.0 fixes the advisories flagged on 68.x (pip-audit, 2026-10-26)
 gui = [
     # Upper-bounded: a NiceGUI major release changed run.io_bound's typing and
     # turned the extras CI gate red unnoticed (audit 2026-09-26, P1.19).
     "nicegui>=2,<4",
-    "pywebview>=5",
+    "pywebview>=6",  # webview.FileDialog, used by the file picker, is new in 6.0
 ]
 turkish = [
     # spacy-stanza 1.0.4 (its last release) caps stanza at <1.7.0, so stanza
@@ -77,7 +78,7 @@ multilang = [
 ]
 docs = [
     "mkdocs>=1.6",
-    "mkdocs-material>=9.5",
+    "mkdocs-material>=9.5,<10",
     "mkdocs-static-i18n>=1.2",
     "mkdocstrings[python]>=0.25",
     "pymdown-extensions>=10.7",
@@ -86,9 +87,9 @@ dev = [
     "pytest>=8",
     "pytest-cov>=4",
     "pytest-xdist>=3",
-    "hypothesis>=6",
-    "ruff>=0.4",
-    "mypy>=1.10",
+    # Same versions as the hooks in .pre-commit-config.yaml; bump them together.
+    "ruff==0.17.8",
+    "mypy==2.5.0",
     "pre-commit>=3.7",
     "types-PyYAML",
     # The reduce/cluster method tests exercise UMAP + HDBSCAN, so the dev/CI
@@ -112,7 +113,17 @@ path = "src/bitig/_version.py"
 packages = ["src/bitig"]
 
 [tool.hatch.build.targets.sdist]
-include = ["src/bitig", "tests", "docs", "README.md", "LICENSE", "CITATION.cff"]
+include = [
+    "src/bitig",
+    "tests",
+    "docs/site",
+    "examples/*/study.yaml",  # validated by tests/test_study_validation.py
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "CITATION.cff",
+    "mkdocs.yml",
+]
 
 [tool.ruff]
 line-length = 100
@@ -154,7 +165,6 @@ quote-style = "double"
 indent-style = "space"
 
 [tool.mypy]
-python_version = "3.11"
 strict = false
 warn_return_any = true
 warn_unused_configs = true
@@ -176,7 +186,7 @@ pythonpath = ["src"]
 markers = [
     "slow: marks tests as slow (deselect with '-m \"not slow\"')",
     "spacy: marks tests that require a spaCy model download",
-    "integration: end-to-end tests that run real subprocesses",
+    "integration: end-to-end tests on real corpora (in process)",
 ]
 
 [tool.coverage.run]
