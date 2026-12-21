@@ -86,6 +86,8 @@ def open_recipe_drawer(
                     value = _read_widget_value(field, widget)
                     study = apply_param_target(study, field.target, value)
                     StudyConfig.model_validate(study)
+                    if field.minimum is not None and value < field.minimum:
+                        raise ValueError(f"must be at least {field.minimum}")
                 except (KeyError, ValueError) as exc:
                     status.set_text(f"failed at {field.label}: {exc}")
                     return

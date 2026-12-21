@@ -118,6 +118,7 @@ include = [
     "tests",
     "docs/site",
     "examples/*/study.yaml",  # validated by tests/test_study_validation.py
+    "scripts/regenerate_function_words.py",  # loaded by tests/languages
     "README.md",
     "CHANGELOG.md",
     "LICENSE",

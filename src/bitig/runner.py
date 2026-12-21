@@ -16,7 +16,7 @@ from typing import Any
 import numpy as np
 import spacy
 
-from bitig.config import FeatureConfig, StudyConfig, load_config
+from bitig.config import FeatureConfig, MethodConfig, StudyConfig, load_config
 from bitig.corpus import Corpus
 from bitig.features import (
     CharNgramExtractor,
@@ -217,12 +217,31 @@ def _ineffective_settings(cfg: StudyConfig) -> list[str]:
             and feat is not None
             and feat.type in _COUNT_FEATURES
             and _feature_scale(feat) == "none"
+            and not _uses_cosine(method)
         ):
+            scalable = "scale" in inspect.signature(_FEATURE_BUILDERS[feat.type]).parameters
+            advice = (
+                "use a scaled feature (e.g. `scale: zscore`)"
+                if scalable
+                else "this type cannot be scaled; use another feature"
+            )
             messages.append(
                 f"{where}: feature {feat.id!r} ({feat.type}) holds raw counts, so text length "
-                "dominates the distances; use a scaled feature (e.g. `scale: zscore`)"
+                f"dominates the distances; {advice}"
             )
     return messages
+
+
+def _uses_cosine(method: MethodConfig) -> bool:
+    """Whether the method compares documents by angle, which text length does not change."""
+    params = method.params
+    if method.kind == "delta":
+        return bool(params.get("variant") == "cosine")
+    if params.get("metric") != "cosine":
+        return False
+    if method.kind == "cluster" and params.get("variant", "hierarchical") == "hierarchical":
+        return bool(params.get("linkage", "ward") != "ward")  # Ward always uses Euclidean distances
+    return True
 
 
 def _feature_scale(feat: FeatureConfig) -> str:
@@ -269,6 +288,13 @@ def _feature_id(method_cfg: Any, features_by_id: dict[str, FeatureMatrix]) -> st
     return str(ref)
 
 
+def _delta_class(method_cfg: MethodConfig) -> type:
+    variant = str(method_cfg.params.get("variant", "burrows"))
+    if variant not in DELTA_VARIANTS:
+        raise ValueError(f"unknown delta variant: {variant!r} (known: {sorted(DELTA_VARIANTS)})")
+    return DELTA_VARIANTS[variant]
+
+
 def run_study(
     config_path: str | Path,
     *,
@@ -311,6 +337,13 @@ def run_study(
     # earlier SpacyPipeline-for-provenance stamped e.g. en_core_web_trf on runs
     # where no model was loaded or even installed (audit 2026-09-26 P2).
 
+    if previous:
+        # These fail inside the method loop, i.e. after the old results are gone.
+        for method_cfg in cfg.methods:
+            if method_cfg.kind in _FEATURE_KINDS:
+                _feature_id(method_cfg, features_by_id)
+            if method_cfg.kind == "delta":
+                _delta_class(method_cfg)
     for path in previous:
         if path.is_dir():
             shutil.rmtree(path)
@@ -485,14 +518,10 @@ def _dispatch_method(
         labelled = _labelled_mask(y_all, method_cfg.group_by)
         y = y_all[labelled]
         variant = str(method_cfg.params.get("variant", "burrows"))
-        cls = DELTA_VARIANTS.get(variant)
-        if cls is None:
-            raise ValueError(
-                f"unknown delta variant: {variant!r} (known: {sorted(DELTA_VARIANTS)})"
-            )
+        delta_cls = _delta_class(method_cfg)
         # Centroids come from the labelled documents only; documents without
         # a label (e.g. questioned texts) are attributed, never trained on.
-        clf = cls().fit(fm.X[labelled], y)
+        clf = delta_cls().fit(fm.X[labelled], y)
         all_preds = clf.predict(fm)
         preds = all_preds[labelled]
         # In-sample (train == test): the centroids were fit on these same

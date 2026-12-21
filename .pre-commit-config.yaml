@@ -22,7 +22,7 @@ repos:
     rev: v2.5.0  # keep equal to the mypy pin in pyproject.toml
     hooks:
       - id: mypy
-        # Without numpy its arrays are typed Any, and the hook passes code CI rejects.
-        additional_dependencies: [numpy, pydantic>=2, types-PyYAML]
+        # Libraries missing here are typed Any, and the hook then disagrees with CI.
+        additional_dependencies: [numpy, rich, pydantic>=2, types-PyYAML]
         args: [--config-file=pyproject.toml]
         files: ^src/

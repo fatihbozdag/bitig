@@ -41,7 +41,7 @@ TOKENS = """
   --bitig-ok: #3fb950;
   --bitig-warn: #d29922;
   --bitig-err: #f85149;
-  --bitig-info: #1f6feb;
+  --bitig-info: #58a6ff;
   --bitig-text: #e6edf3;
   --bitig-text-2: #c9d1d9;
   --bitig-text-muted: #7d8590;

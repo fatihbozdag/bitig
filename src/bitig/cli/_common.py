@@ -84,14 +84,19 @@ def split_train_test(corpus: Corpus, test_filter: str | None) -> tuple[Corpus, C
     return train, test
 
 
-def label_column(corpus: Corpus, name: str) -> list[Any]:
-    """Return the metadata column `name`, refusing a column that is missing or partly blank."""
+def label_column(corpus: Corpus, name: str, *, allow_blank: bool = False) -> list[Any]:
+    """Return the metadata column `name`, refusing one that is missing or has no label.
+
+    A partly blank column is refused too, unless `allow_blank` is set.
+    """
     values = corpus.metadata_column(name)
     unlabelled = [d.id for d, v in zip(corpus.documents, values, strict=True) if v is None]
     if len(unlabelled) == len(values):
         available = sorted({k for d in corpus.documents for k in d.metadata if k})
+        if name in available:
+            fail(f"metadata column {name!r} is blank for all {len(values)} document(s)")
         fail(f"no metadata column {name!r}; available: {', '.join(available) or 'none'}")
-    if unlabelled:
+    if unlabelled and not allow_blank:
         fail(
             f"metadata column {name!r} is blank for {len(unlabelled)} document(s): "
             f"{', '.join(unlabelled)}"

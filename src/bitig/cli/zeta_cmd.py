@@ -10,6 +10,7 @@ from rich.markup import escape
 from rich.table import Table
 
 from bitig.cli._common import fail, label_column
+from bitig.corpus import Corpus
 from bitig.io import load_corpus
 from bitig.methods.zeta import ZetaClassic, ZetaEder
 
@@ -36,7 +37,13 @@ def zeta_command(
     if (group_a is None) != (group_b is None):
         fail("--group-a and --group-b must be given together")
     corpus = load_corpus(path, metadata=metadata)
-    known = set(label_column(corpus, group_by))
+    # Zeta reads only the two groups, so with both named other documents need no label.
+    labels = label_column(corpus, group_by, allow_blank=group_a is not None)
+    corpus = Corpus(
+        documents=[d for d, v in zip(corpus.documents, labels, strict=True) if v is not None],
+        language=corpus.language,
+    )
+    known = {v for v in labels if v is not None}
     for group in (group_a, group_b):
         if group is not None and group not in known:
             fail(f"no documents with {group_by}={group!r}; known: {', '.join(sorted(known))}")

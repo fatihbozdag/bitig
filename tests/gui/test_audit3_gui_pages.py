@@ -704,6 +704,37 @@ def test_invalid_drawer_value_leaves_the_recipe_alone(
     _drive(scenario)
 
 
+def test_too_small_drawer_value_leaves_the_recipe_alone(tmp_path: Path) -> None:
+    case = _case(tmp_path)
+    before = case.case_json_path.read_bytes()
+
+    async def scenario(user: Any) -> None:
+        await user.open("/case/c1/method")
+        _open_tile(user, "delta_attribution")
+        size = next(e for e in user.find(ui.number).elements if e.props["label"] == "MFW size")
+        with user:
+            size.value = -5
+        _click(user, "Save")
+        assert "MFW size: must be at least 1" in _texts(user)
+        assert case.case_json_path.read_bytes() == before
+
+    _drive(scenario)
+
+
+def test_findings_list_bayesian_candidates(tmp_path: Path) -> None:
+    result = Result(
+        method_name="bayesian_authorship",
+        values={"document_ids": ["letter"], "predictions": np.array(["Alice"])},
+    )
+    _with_run(_case(tmp_path, "bayesian"), tmp_path, result)
+
+    async def scenario(user: Any) -> None:
+        await user.open("/case/c1/findings")
+        assert [{"document": "letter", "role": "—", "nearest": "Alice"}] in _tables(user)
+
+    _drive(scenario)
+
+
 def test_rejected_custom_study_is_explained_and_does_not_reset_the_recipe(tmp_path: Path) -> None:
     case = _case(tmp_path)
     case.set_param("methods[verify].candidate", "Alice")
@@ -808,7 +839,7 @@ def test_findings_state_label_follows_the_case(tmp_path: Path) -> None:
         await user.open("/case/c1/findings")
         assert "● matches current case settings" in _texts(user)
         assert outdated not in _texts(user)
-        assert [{"document": "letter", "nearest": "Alice"}] in _tables(user)
+        assert [{"document": "letter", "role": "—", "nearest": "Alice"}] in _tables(user)
         assert "uncalibrated" in _texts(user)
         await user.open("/case/c1/report")
         assert outdated not in _texts(user)

@@ -47,6 +47,7 @@ class ParamField:
     target: str
     options: tuple[str, ...] | None = None
     help: str | None = None
+    minimum: int | None = None
 
 
 @dataclass(frozen=True)
@@ -113,9 +114,15 @@ _IMPOSTERS_LR = Recipe(
             500,
             "methods[verify].mfw_n",
             help="Number of most-frequent words to retain.",
+            minimum=1,
         ),
         ParamField(
-            "Iterations", "int", 100, "methods[verify].n_iter", help="Impostor projections."
+            "Iterations",
+            "int",
+            100,
+            "methods[verify].n_iter",
+            help="Impostor projections.",
+            minimum=1,
         ),
         ParamField(
             "Delta",
@@ -124,7 +131,7 @@ _IMPOSTERS_LR = Recipe(
             "methods[verify].base_delta",
             options=_DELTA_OPTIONS,
         ),
-        ParamField("Seed", "int", 42, "seed"),
+        ParamField("Seed", "int", 42, "seed", minimum=0),
     ),
 )
 
@@ -145,7 +152,7 @@ _DELTA_ATTRIBUTION = Recipe(
         },
     ),
     param_schema=(
-        ParamField("MFW size", "int", 500, "features[mfw].n"),
+        ParamField("MFW size", "int", 500, "features[mfw].n", minimum=1),
         ParamField(
             "Variant",
             "select",
@@ -160,7 +167,7 @@ _DELTA_ATTRIBUTION = Recipe(
             "methods[delta].group_by",
             help="Metadata column to attribute on.",
         ),
-        ParamField("Seed", "int", 42, "seed"),
+        ParamField("Seed", "int", 42, "seed", minimum=0),
     ),
 )
 
@@ -188,7 +195,7 @@ _EXPLORATION = Recipe(
         },
     ),
     param_schema=(
-        ParamField("MFW size", "int", 500, "features[mfw].n"),
+        ParamField("MFW size", "int", 500, "features[mfw].n", minimum=1),
         ParamField(
             "Reduction",
             "select",
@@ -197,7 +204,7 @@ _EXPLORATION = Recipe(
             options=("pca", "umap"),
         ),
         ParamField("Group by", "str", "author", "methods[pca].group_by"),
-        ParamField("Seed", "int", 42, "seed"),
+        ParamField("Seed", "int", 42, "seed", minimum=0),
     ),
 )
 
@@ -232,7 +239,7 @@ _ZETA_CONTRAST = Recipe(
             "methods[zeta].group_by",
             help="Metadata column splitting A vs B.",
         ),
-        ParamField("Seed", "int", 42, "seed"),
+        ParamField("Seed", "int", 42, "seed", minimum=0),
     ),
 )
 
@@ -253,7 +260,7 @@ _BAYESIAN = Recipe(
     ),
     param_schema=(
         ParamField("Group by", "str", "author", "methods[bayes].group_by"),
-        ParamField("Seed", "int", 42, "seed"),
+        ParamField("Seed", "int", 42, "seed", minimum=0),
     ),
 )
 

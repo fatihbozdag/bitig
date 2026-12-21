@@ -6,7 +6,7 @@ from pathlib import Path
 
 from nicegui import ui
 
-from bitig.cases import Case
+from bitig.cases import Case, _evidence_doc_id
 from bitig.gui.case_layout import case_shell, render_banner
 from bitig.gui.pages.case._helpers import (
     OUTDATED_RUN,
@@ -16,7 +16,7 @@ from bitig.gui.pages.case._helpers import (
     resolve_case,
     short_hash,
 )
-from bitig.report.scalars import fmt_scalar, gi_scores
+from bitig.report.scalars import fmt_scalar, gi_scores, nearest_candidates
 from bitig.result import Result
 
 
@@ -50,7 +50,7 @@ def _render_body(case: Case) -> None:
                 ui.label(value).classes(cls)
 
     if result is not None:
-        _document_tables(result)
+        _document_tables(case, result)
 
     # Figure gallery + run summary side panel.
     with ui.row().classes("w-full gap-4 mt-4"):
@@ -76,7 +76,7 @@ def _render_body(case: Case) -> None:
         ).props("color=amber").set_enabled(result is not None)
 
 
-def _document_tables(result: Result) -> None:
+def _document_tables(case: Case, result: Result) -> None:
     """Per-document results that the headline row cannot hold."""
     gi_rows = gi_scores(result.values)
     if len(gi_rows) > 1:
@@ -89,20 +89,24 @@ def _document_tables(result: Result) -> None:
             rows=[{"document": doc, "score": fmt_scalar(score)} for doc, score in gi_rows],
         ).classes("w-full")
 
-    attributions = result.values.get("attributions")
-    if isinstance(attributions, dict) and attributions:
+    candidates = nearest_candidates(result)
+    if candidates:
+        roles = {_evidence_doc_id(e): e.role for e in case.record.evidence.all_files()}
         ui.label("Nearest candidate per document (uncalibrated)").classes("font-semibold mt-4")
         ui.label(
             "The closest of the registered candidates. This is not a probability or a "
-            "likelihood ratio, and one candidate is always closest."
+            "likelihood ratio, and one candidate is always closest. Known documents are "
+            "in-sample: the method was fitted on them."
         ).classes("bitig-muted text-xs")
         ui.table(
             columns=[
                 {"name": "document", "label": "document", "field": "document"},
+                {"name": "role", "label": "role", "field": "role"},
                 {"name": "nearest", "label": "nearest candidate", "field": "nearest"},
             ],
             rows=[
-                {"document": doc, "nearest": str(author)} for doc, author in attributions.items()
+                {"document": doc, "role": roles.get(doc, "—"), "nearest": author}
+                for doc, author in candidates
             ],
         ).classes("w-full")
 

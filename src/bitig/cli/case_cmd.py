@@ -37,8 +37,11 @@ case_app = typer.Typer(
 
 
 def _esc(value: object) -> str:
-    """Text for a markup string: titles, names and paths may contain ``[...]``."""
-    return escape(str(value))
+    """Text for a markup string: titles, names and paths may contain ``[...]``.
+
+    Unpaired surrogates (possible in a tampered JSON file) cannot be printed.
+    """
+    return escape(str(value).encode("utf-8", "backslashreplace").decode("utf-8"))
 
 
 def _resolve_case(cases_dir: Path, case_id: str) -> Case:

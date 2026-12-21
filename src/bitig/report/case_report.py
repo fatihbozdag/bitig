@@ -21,7 +21,7 @@ from typing import Any, Literal
 from jinja2 import Environment
 
 from bitig._version import __version__
-from bitig.cases import Case, _evidence_doc_id
+from bitig.cases import Case, CaseError, _evidence_doc_id
 from bitig.forensic.verbal_scale import (
     ladder_rows,
     lr_from_values,
@@ -107,6 +107,14 @@ def build_case_report(
         html = signed_html.read_text(encoding="utf-8")
         report_path = signed_html
     else:
+        try:
+            signed_elsewhere = Case.load(case.root).record.signed
+        except CaseError:
+            signed_elsewhere = False
+        if signed_elsewhere:
+            raise ReportRendererError(
+                "The case was signed after it was opened here; reload it before exporting."
+            )
         # Unsigned: always render fresh. A stray signed.html (e.g. left by an
         # interrupted sign) is never served for an unsigned case (N-P1.3).
         html = render_case_report_html(case)

@@ -99,7 +99,8 @@ scale of Nordgaard et al. (2012), adopted in ENFSI (2015), applied to max(LR, 1/
 <p>Not shown here, see result.json: {{ result.values_omitted | join(", ") }}.</p>
 {% endif %}
 <p class="footnote">Values as saved by the method. A raw method score, such as a General
-Impostors score, is not a likelihood ratio.</p>
+Impostors score, is not a likelihood ratio. An attributed author is the nearest of the supplied
+candidates, also when the true author is not among them; the assignment is uncalibrated.</p>
 {% endif %}
 
 {% if result.figures %}

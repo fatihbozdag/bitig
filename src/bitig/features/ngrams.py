@@ -7,6 +7,7 @@ implementation — and present the same FeatureMatrix envelope as our other extr
 
 from __future__ import annotations
 
+import operator
 from typing import Literal, get_args
 
 import numpy as np
@@ -24,7 +25,10 @@ def _coerce_range(n: int | tuple[int, int] | list[int]) -> tuple[int, int]:
         return (n, n)
     if not isinstance(n, (list, tuple)) or len(n) != 2:
         raise ValueError(f"n must be an int or a [min, max] pair; got {n!r}")
-    return (int(n[0]), int(n[1]))
+    try:
+        return (operator.index(n[0]), operator.index(n[1]))
+    except TypeError:
+        raise ValueError(f"n must hold whole numbers; got {n!r}") from None
 
 
 def _apply_scale(X: np.ndarray, scale: Scale) -> np.ndarray:  # noqa: N803 (sklearn convention)

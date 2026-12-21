@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import inspect
 import json
 import warnings
 from pathlib import Path
 from typing import Any
 
+import matplotlib
 import numpy as np
 import pytest
 import yaml
@@ -291,9 +293,11 @@ def test_unlabelled_documents_are_not_an_author_called_none(tmp_path: Path, monk
         assert seen[name][1]["groups"] == ["A"] * 3 + ["B"] * 3 + ["unlabelled"]
 
 
+@pytest.mark.skipif(
+    "auto_select" not in inspect.signature(matplotlib.get_backend).parameters,
+    reason="the backend is only restored on matplotlib >= 3.10",
+)
 def test_run_restores_the_callers_matplotlib_backend(tmp_path: Path) -> None:
-    import matplotlib
-
     before = matplotlib.get_backend()
     study = _study(tmp_path, _corpus(tmp_path), [_DELTA])
     try:

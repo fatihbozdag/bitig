@@ -133,7 +133,8 @@ they are marked **[results]** and **[breaking]**.
   parse nothing. **[breaking]**
 - Unknown study parameters and unsupported feature types are refused at load time;
   `method:` on a Delta method is a deprecated alias for `variant:`. **[breaking]**
-- **[results]** Zeta breaks ties alphabetically, so its word lists no longer change from run to run.
+- **[results]** Zeta breaks ties alphabetically (scores equal to 12 decimals), so its word lists no
+  longer change from run to run.
   Lists saved by earlier versions may contain other tied words; scores are unchanged.
 - Zeta raises an error when only one of `group_a` / `group_b` is given (it was ignored) or when both
   are the same, and names an unknown group. **[breaking]**
@@ -170,6 +171,8 @@ they are marked **[results]** and **[breaking]**.
   longer passes `init` to scikit-learn before 1.8, which does not have it.
 - Bootstrap consensus is about 8 to 17 times faster in our timings, cross-validation fits each fold
   once instead of twice, and MFW, lower-casing, MATTR and HD-D are faster. Results are identical.
+- Cross-validation returns probabilities when `class_weight` is a dict of labels; they were silently
+  missing. `indices` of the lexical-diversity and readability extractors must be a list or tuple.
 
 ### Command line and study runner
 
@@ -178,7 +181,8 @@ they are marked **[results]** and **[breaking]**.
   that matches no documents. **[breaking]**
 - `bitig run` warns about settings that have no effect (`cv` on methods other than classify,
   `cv.groups_from` without `kind: loao`, extra `features` entries, `features` or `group_by` on
-  methods that ignore them) and about raw counts given to Delta, reduction or clustering.
+  methods that ignore them) and about raw counts given to Delta, reduction or clustering, unless the
+  method uses cosine distance.
 - `kind: classify` names the unlabelled documents or the missing `group_by`, and a missing or unknown
   `features:` reference is explained.
 - `result.json` has new keys: `document_ids` and `y_true` for delta, `document_ids` and `macro_f1` for
@@ -196,7 +200,8 @@ they are marked **[results]** and **[breaking]**.
   `error:` line instead of a traceback; `BITIG_DEBUG=1` shows the traceback. Names, ids and paths
   that contain square brackets are printed as written.
 - `bitig delta`, `bayesian`, `features`, `cluster` and `reduce` stop with an error when no features
-  survive, instead of attributing every document to one author or writing an empty matrix.
+  survive, instead of attributing every document to one author or writing an empty matrix. The Delta
+  classes and `RollingDelta` refuse such a matrix too.
   `--mfw`, `--mfw-min`, `--n` and `--min-df` must be at least 1. **[breaking]**
 - `bitig delta` and `bitig bayesian` exit 1 when `--test-filter` is malformed, matches no document or
   matches every document. Without the option they say that the matches are in-sample. **[breaking]**

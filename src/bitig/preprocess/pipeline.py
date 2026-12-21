@@ -136,6 +136,8 @@ class SpacyPipeline:
         to_parse_indices: list[int] = []
         to_parse_texts: list[str] = []
 
+        # Load first: a missing backend then raises the install hint, not a metadata error.
+        _ = self.nlp
         # Looked up once: it queries installed package metadata.
         backend_version = self.backend_version
         keys = [self._key(doc, backend_version) for doc in corpus.documents]

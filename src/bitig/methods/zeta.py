@@ -107,13 +107,14 @@ class _ZetaBase:
         # Only include words with a directional preference for the group:
         # positive score → A-preferred, negative → B-preferred. Zero-score words are excluded
         # from both tables to avoid them leaking cross-group when vocabulary is small.
-        # Ties are broken alphabetically: `vocabulary` is a set, so its order (and with it the
+        # Rounded, so that scores equal up to floating-point noise count as tied. Ties are
+        # broken alphabetically: `vocabulary` is a set, so its order (and with it the
         # top_k cut among tied words) would otherwise change with Python's string hash seed.
         a_preferred = sorted(
-            (kv for kv in scores.items() if kv[1] > 0), key=lambda kv: (-kv[1], kv[0])
+            (kv for kv in scores.items() if kv[1] > 0), key=lambda kv: (-round(kv[1], 12), kv[0])
         )
         b_preferred = sorted(
-            (kv for kv in scores.items() if kv[1] < 0), key=lambda kv: (kv[1], kv[0])
+            (kv for kv in scores.items() if kv[1] < 0), key=lambda kv: (round(kv[1], 12), kv[0])
         )
         top_a = a_preferred[: self.top_k]
         top_b = b_preferred[: self.top_k]

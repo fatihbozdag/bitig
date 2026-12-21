@@ -118,6 +118,7 @@ def test_release_files_agree_on_the_version() -> None:
 
 def test_sdist_ships_what_its_tests_read() -> None:
     include = PROJECT["tool"]["hatch"]["build"]["targets"]["sdist"]["include"]
+    assert "scripts/regenerate_function_words.py" in include
     assert {"tests", "examples/*/study.yaml", "CHANGELOG.md", "CITATION.cff"} <= set(include)
     assert "docs" not in include  # would add docs/superpowers, the internal planning notes
     for pattern in include:
@@ -132,7 +133,7 @@ def test_hook_versions_match_the_dev_extra() -> None:
         version = repos[hook]["rev"].removeprefix("v")
         assert str(EXTRAS["dev"][package].specifier) == f"=={version}"
     (mypy_hook,) = repos["mirrors-mypy"]["hooks"]
-    assert "numpy" in mypy_hook["additional_dependencies"]
+    assert {"numpy", "rich"} <= set(mypy_hook["additional_dependencies"])
 
 
 @needs_repo

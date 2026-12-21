@@ -627,6 +627,22 @@ class Case:
         _atomic_write_text(self.case_json_path, payload)
         self._disk_sha = hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
+    def _is_on_disk(self) -> bool:
+        """Whether ``case.json`` holds exactly this record.
+
+        Lets a rollback tell an interrupt that struck after ``case.json`` was
+        replaced (the change is saved: keep it) from a failed save.
+        """
+        payload = json.dumps(self.record.to_dict(), indent=2).encode("utf-8")
+        try:
+            on_disk = self.case_json_path.read_bytes()
+        except OSError:
+            return False
+        if on_disk != payload:
+            return False
+        self._disk_sha = hashlib.sha256(payload).hexdigest()
+        return True
+
     def _check_not_stale(self) -> None:
         """Refuse to save over a case.json another handle or process has changed.
 
@@ -705,6 +721,8 @@ class Case:
             bucket.append(entry)
             self.save()
         except BaseException:
+            if len(bucket) > n_before and self._is_on_disk():
+                raise  # interrupted after the entry was saved
             # Leave neither an unregistered copy nor an unsaved entry behind.
             del bucket[n_before:]
             dest.unlink(missing_ok=True)
@@ -723,11 +741,13 @@ class Case:
         """Files under ``evidence/`` that are not registered (never analysed or sealed)."""
         if not self.evidence_dir.is_dir():
             return []
-        registered = {e.path for e in self._registered_entries()}
+        # Compare as paths: cases made on Windows by bitig <= 0.3.1 store backslashes.
+        # The stored text stays as it is, since it is part of the case state.
+        registered = {(self.root / e.path).resolve() for e in self._registered_entries()}
         return sorted(
             p.relative_to(self.root).as_posix()
             for p in self.evidence_dir.rglob("*")
-            if p.is_file() and p.relative_to(self.root).as_posix() not in registered
+            if p.is_file() and p.resolve() not in registered
         )
 
     def reacknowledge_evidence(
@@ -909,6 +929,9 @@ class Case:
         try:
             yield
         except BaseException:
+            changed = (r.recipe, r.overrides, r.mode, r.study_hash) != before
+            if changed and self._is_on_disk():
+                raise  # interrupted after the new settings were saved
             r.recipe, r.overrides, r.mode, r.study_hash = before
             if study is None:
                 self.study_yaml_path.unlink(missing_ok=True)
@@ -1168,6 +1191,8 @@ class Case:
             moved.append(signed_json)
             self.save()  # persist signed=True last
         except BaseException:
+            if signed_json in moved and self._is_on_disk():
+                raise  # interrupted after the seal was complete
             (
                 self.record.signed,
                 self.record.signed_at,

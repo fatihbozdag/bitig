@@ -42,6 +42,16 @@ def _check_choice(name: str, value: Any, allowed: tuple[str, ...]) -> None:
         raise ValueError(f"{name} must be one of {list(allowed)}; got {value!r}")
 
 
+def _check_name_list(name: str, value: Any) -> None:
+    """Raise TypeError unless ``value`` is a list or tuple.
+
+    Parameters are stored as given so that `clone` works; a set or generator would then fail
+    later, or be used up by the first pass over it.
+    """
+    if not isinstance(value, list | tuple):
+        raise TypeError(f"{name} must be a list or tuple of names; got {type(value).__name__}")
+
+
 @dataclass
 class FeatureMatrix:
     X: np.ndarray

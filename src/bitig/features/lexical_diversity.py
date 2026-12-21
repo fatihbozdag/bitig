@@ -11,7 +11,7 @@ from collections.abc import Callable
 import numpy as np
 
 from bitig.corpus import Corpus
-from bitig.features.base import BaseFeatureExtractor
+from bitig.features.base import BaseFeatureExtractor, _check_name_list
 from bitig.plumbing.textnorm import fold_lower
 
 _WORD_RE = re.compile(r"[^\W\d_]+", flags=re.UNICODE)
@@ -164,6 +164,7 @@ class LexicalDiversityExtractor(BaseFeatureExtractor):
 
     def _fit(self, corpus: Corpus) -> None:
         del corpus
+        _check_name_list("indices", self.indices)
         unknown = [i for i in self.indices if i not in _INDEX_FN]
         if unknown:
             raise ValueError(f"LexicalDiversityExtractor: unknown indices {unknown}")

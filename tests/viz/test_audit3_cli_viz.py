@@ -66,7 +66,9 @@ def test_rolling_delta_strip_covers_each_window(n_windows: int, width: int) -> N
     fig = plot_rolling_delta(_rolling_table(1, n_windows))
     strips = fig.axes[0].patches
     assert len(strips) == n_windows
-    assert {p.get_width() for p in strips} == {width}
+    # axvspan gives a Polygon before matplotlib 3.9 and a Rectangle since.
+    extents = [p.get_path().get_extents(p.get_patch_transform()) for p in strips]
+    assert {round(e.width) for e in extents} == {width}
 
 
 def test_zeta_words_at_one_point_share_a_label() -> None:
