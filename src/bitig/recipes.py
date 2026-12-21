@@ -22,6 +22,7 @@ into ``overrides``.
 from __future__ import annotations
 
 import copy
+import re
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -35,8 +36,8 @@ class ParamField:
     """One user-facing param surfaced in the recipe drawer (spec §5.2).
 
     ``target`` is a dotted path describing where the value lands in the
-    resolved study dict — e.g. ``"features[mfw].top_n"`` means "find the
-    feature with id 'mfw' and set its ``top_n`` param". The drawer widget
+    resolved study dict — e.g. ``"features[mfw].n"`` means "find the
+    feature with id 'mfw' and set its ``n`` param". The drawer widget
     layer (built later, step 4 of the build sequence) consumes this.
     """
 
@@ -175,6 +176,7 @@ _EXPLORATION = Recipe(
             "id": "pca",
             "kind": "reduce",
             "features": "mfw",
+            "group_by": "author",
             "variant": "pca",
             "n_components": 2,
         },
@@ -290,15 +292,15 @@ def resolve_recipe(
     NOT include a corpus path by default — Case.regenerate_study_yaml()
     fills that in from the Case's evidence directory.
 
-    ``overrides`` is a shallow study.yaml-shaped dict; its keys deep-merge
-    on top of the recipe defaults. Lists (``features``, ``methods``) are
-    replaced wholesale if present in overrides — there is no semantic merge
-    on list items here, because the YAML editor under the Custom tile
-    already produces complete lists.
+    ``overrides`` is a shallow study.yaml-shaped dict; each of its top-level
+    keys replaces the recipe's value wholesale (no deep merge). That includes
+    the ``features`` and ``methods`` lists, because the YAML editor under the
+    Custom tile already produces complete lists.
 
     Raises ``KeyError`` if ``recipe_id`` is unknown and not ``"custom"``.
-    Calling with ``recipe_id == "custom"`` returns ``overrides`` verbatim
-    (with ``name`` / ``seed`` / ``corpus`` filled in if missing).
+    Calling with ``recipe_id == "custom"`` returns a copy of ``overrides``
+    with ``corpus`` filled in if missing. For every recipe, ``name`` and
+    ``seed`` replace an existing value when passed.
     """
     overrides = overrides or {}
 
@@ -420,7 +422,7 @@ def derive_mode(study: StudyConfig | dict[str, Any]) -> Mode:
     return "research"
 
 
-_BRACKET_RE = __import__("re").compile(r"^(?P<list>features|methods)\[(?P<id>[^\]]+)\]$")
+_BRACKET_RE = re.compile(r"^(?P<list>features|methods)\[(?P<id>[^\]]+)\]$")
 
 
 def _walk_target(study: dict[str, Any], target: str) -> tuple[dict[str, Any], str]:
@@ -479,17 +481,31 @@ def apply_param_target(study: dict[str, Any], target: str, value: Any) -> dict[s
     :func:`read_param_target`. Raises :class:`KeyError` if the target is
     malformed or references an item id that isn't in ``study``.
     """
-    out = _deepcopy_dict(study)
+    out = copy.deepcopy(study)
     parent, leaf = _walk_target(out, target)
     parent[leaf] = value
     return out
 
 
-def _deepcopy_dict(d: dict[str, Any]) -> dict[str, Any]:
-    """Cheap deep-copy specialised to recipe/study dicts (no exotic types)."""
-    import copy
+def legacy_target_replacement(study: dict[str, Any], target: str) -> str | None:
+    """The current form of a ``target`` that uses a pre-0.3.2 parameter name, else ``None``.
 
-    return copy.deepcopy(d)
+    :func:`upgrade_legacy_keys` drops such a key when the study already holds
+    the current one, so a value written to it would be ignored.
+    """
+    head, _, leaf = target.partition(".")
+    m = _BRACKET_RE.match(head)
+    if m is None:
+        return None
+    for entry in study.get(m.group("list")) or []:
+        if not isinstance(entry, dict) or entry.get("id") != m.group("id"):
+            continue
+        if m.group("list") == "features":
+            renames = {"top_n": "n"} if entry.get("type") == "mfw" else {}
+        else:
+            renames = _LEGACY_METHOD_KEYS.get(str(entry.get("kind")), {})
+        return f"{head}.{renames[leaf]}" if leaf in renames else None
+    return None
 
 
 def recipe_mode(recipe_id: str, study: StudyConfig | dict[str, Any] | None = None) -> Mode:
