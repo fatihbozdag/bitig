@@ -19,8 +19,8 @@ CORPUS_HASH_SCHEME = 2
 class Corpus:
     """An ordered collection of Documents that share a metadata schema.
 
-    Iteration yields Documents in the order provided. Equality and hashing ignore order — two
-    Corpora with the same documents in different orders hash identically.
+    Iteration yields Documents in the order provided. ``Corpus.hash()`` ignores document order;
+    ``==`` does not.
     """
 
     documents: list[Document] = field(default_factory=list)
