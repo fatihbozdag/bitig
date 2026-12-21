@@ -111,15 +111,14 @@ class TestCalibratedScorerDiscrimination:
         assert np.all(np.diff(probs) >= -1e-12)
 
     def test_calibration_reduces_ece_on_biased_scores(self) -> None:
-        """Biased raw probabilities (consistently over-confident) should have ECE reduced by
-        calibration."""
+        """Biased raw probabilities (shrunk toward 0.5, so consistently under-confident) should
+        have ECE reduced by calibration."""
         rng = np.random.default_rng(7)
         n = 300
         y = rng.integers(0, 2, size=n)
-        # Over-confident raw probs: all pushed toward 0 or 1 regardless of true frequency.
+        # The labels are perfectly separable, so the ideal probabilities are exactly 0 and 1.
         raw_probs = np.where(y == 1, rng.uniform(0.8, 1.0, size=n), rng.uniform(0.0, 0.2, size=n))
-        # But add a systematic bias: all probabilities are shifted toward 0.5 by a constant,
-        # making them under-confident and biased.
+        # Shrink every probability further toward 0.5, making the scores under-confident.
         biased_probs = 0.9 * raw_probs + 0.05
 
         half = n // 2
@@ -127,8 +126,7 @@ class TestCalibratedScorerDiscrimination:
 
         ece_raw = ece(biased_probs[half:], y[half:])
         ece_calibrated = ece(scorer.predict_proba(biased_probs[half:]), y[half:])
-        # Calibration should not make ECE materially worse.
-        assert ece_calibrated <= ece_raw + 0.02
+        assert ece_calibrated < ece_raw / 2
 
 
 class TestCalibratedScorerContract:

@@ -61,7 +61,7 @@ def _make_text_file(path: Path, content: str = "alpha beta gamma") -> Path:
 
 
 def _stub_report(cases_dir: Path, case_id: str) -> None:
-    """Write a draft.html so `case sign` succeeds (mark_signed needs a report — audit P1.5)."""
+    """Bring the case into a signable state (registered evidence and a recorded run)."""
     make_signable(Case.load(cases_dir / case_id))
 
 

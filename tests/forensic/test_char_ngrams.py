@@ -119,7 +119,7 @@ class TestExtractorContract:
         lower = CategorizedCharNgramExtractor(n=3, lowercase=True).fit_transform(corpus)
         mixed = CategorizedCharNgramExtractor(n=3, lowercase=False).fit_transform(corpus)
         # Lowercased vocabulary is smaller (no duplicate "The|prefix" and "the|prefix").
-        assert len(lower.feature_names) <= len(mixed.feature_names)
+        assert len(lower.feature_names) < len(mixed.feature_names)
 
     def test_scale_zscore_produces_zero_mean(self) -> None:
         corpus = Corpus(

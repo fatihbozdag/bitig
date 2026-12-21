@@ -48,12 +48,7 @@ def text_factory(tmp_path: Path):
 
 
 def _render_stub_report(case: Case) -> None:
-    """Write a minimal report draft so the case can be signed.
-
-    mark_signed refuses to sign a case with no rendered report (audit P1.5);
-    these tests exercise signing semantics, not report rendering, so a stub
-    draft.html stands in for the real bitig.report.build_case_report output.
-    """
+    """Bring the case into a signable state (registered evidence and a recorded run)."""
     make_signable(case)
 
 

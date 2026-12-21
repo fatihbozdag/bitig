@@ -14,12 +14,12 @@ pytest.importorskip("nicegui")  # _helpers imports gui.state which imports cases
 from pathlib import Path
 
 from bitig.cases import Case
+from bitig.forensic import verbal_scale
+from bitig.gui.pages.case import _helpers
 from bitig.gui.pages.case._helpers import (
-    LR_LADDER,
     headline_scalars,
     latest_result_path,
     load_latest_result,
-    lr_verbal_rung,
     resolve_case,
     short_hash,
 )
@@ -153,26 +153,7 @@ def test_headline_scalars_pca_surfaces_variance(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_lr_verbal_rung_one_is_no_support() -> None:
-    assert lr_verbal_rung(1.0) == "no support"
-
-
-def test_lr_verbal_rung_thresholds() -> None:
-    # Two-sided ENFSI/Nordgaard bands (re-exported from bitig.forensic.verbal_scale).
-    assert lr_verbal_rung(5) == "weak support"
-    assert lr_verbal_rung(50) == "moderate support"
-    assert lr_verbal_rung(500) == "moderately strong support"
-    assert lr_verbal_rung(5000) == "strong support"
-    assert lr_verbal_rung(50000) == "very strong support"
-    assert lr_verbal_rung(2e6) == "extremely strong support"
-    # Symmetric: a defence-favouring LR carries the same strength.
-    assert lr_verbal_rung(0.02) == lr_verbal_rung(50)
-
-
-def test_lr_ladder_is_continuous_and_starts_at_one() -> None:
-    # Strength bands on the order of magnitude (max(LR, 1/LR)); start at 1.
-    assert LR_LADDER[0][1] == 1.0
-    prev_hi = 1.0
-    for _label, lo, hi in LR_LADDER:
-        assert lo == prev_hi
-        prev_hi = hi
+def test_lr_ladder_and_rung_are_the_forensic_ones() -> None:
+    # The bands themselves are covered by tests/forensic/test_verbal_scale.py.
+    assert _helpers.lr_verbal_rung is verbal_scale.lr_verbal_rung
+    assert _helpers.LR_LADDER is verbal_scale.LR_LADDER
