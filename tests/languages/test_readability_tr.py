@@ -19,7 +19,9 @@ def test_count_syllables_turkish_circumflex_vowels() -> None:
     assert count_syllables_tr("kâğıt") == 2
     assert count_syllables_tr("hâlâ") == 2
     assert count_syllables_tr("sükûn") == 2
+    assert count_syllables_tr("millî") == 2
     assert count_syllables_tr("KÂĞIT") == 2
+    assert count_syllables_tr("MİLLÎ") == 2
 
 
 def test_atesman_scoring_sense() -> None:
