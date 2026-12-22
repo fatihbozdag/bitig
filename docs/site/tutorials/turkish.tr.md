@@ -101,7 +101,8 @@ python examples/turkish_seyfettin/fetch_corpus.py --n 30
 ```
 
 **Derlem.** 200 belirteçlik alt sınırı geçen 28 hikaye var; uzunluklar 326 ile
-4 455 belirteç arasında (medyan ≈ 1 560). Wikisource transkripsiyonları CC BY-SA 4.0
+4 455 belirteç arasında (medyan ≈ 1 560). `fetch_corpus.py` viki işaretlemesini kaldırır ve HTML
+varlıklarını çözer (`&acirc;` yerine `â`). Wikisource transkripsiyonları CC BY-SA 4.0
 lisanslıdır; atıf bilgileri ve kaynak URL'ler
 `examples/turkish_seyfettin/manifest.json` dosyasındadır.
 
@@ -131,9 +132,9 @@ examples/turkish_seyfettin/results/seyfettin/
 PC1 varyansın **%8,0**'ini, PC2 ise **%6,8**'ini açıklar. Tek bir bileşen baskın değildir:
 tek bir yazarın iç sözcüksel varyansı pek çok küçük eksene yayılır.
 
-**En büyük yüklemeler — PC1**: `o`, `gül`, `akşam`, `karşı`, `bana`, `bakıyordu`, `ki`, `nihayet`.
+**En büyük yüklemeler — PC1**: `o`, `gül`, `akşam`, `karşı`, `bana`, `nihayet`, `bakıyordu`, `ki`.
 
-**En büyük yüklemeler — PC2**: `idi`, `durdu`, `başını`, `hafif`, `değildi`, `üzerine`, `şeyler`, `tarafa`.
+**En büyük yüklemeler — PC2**: `durdu`, `idi`, `başını`, `hafif`, `değildi`, `üzerine`, `şeyler`, `tarafa`.
 
 `pca/pca_biplot.png`, en büyük 15 yükleme vektörünü aynı 2-B izdüşüm üzerine bindirir.
 
@@ -143,14 +144,15 @@ Dendrogramı (`ward/dendrogram.png`) dört düz kümede kesmek şunu verir:
 
 | Küme | n  | Üyeler | Hikaye uzunluğu (belirteç) |
 |-----:|---:|---|---|
-| 0    |  2 | `antiseptik`, `bir_kay_s_n_tesiri` | medyan 595 (551–639) |
-| 1    | 24 | `aleko`, `and`, `ask_dalgas`, `ask_ve_ayak_parmaklar`, … | medyan 1 794 (326–4 455) |
+| 0    |  9 | `aleko`, `bas_n_vermeyen_sehit`, `binecek_sey`, `bomba`, … | medyan 2 418 (1 096–4 455) |
+| 1    | 17 | `and`, `antiseptik`, `ask_dalgas`, `ask_ve_ayak_parmaklar`, … | medyan 1 152 (326–3 115) |
 | 2    |  1 | `keramet` | 508 |
 | 3    |  1 | `hediye` | 454 |
 
-Hikaye uzunluğu kümelerle kısmen örtüşür: ana kümenin dışında kalan dört hikayenin tümü en
-kısa altı hikaye arasındadır (tekil kümeler en kısa ikinci ve üçüncü, iki hikayelik küme en
-kısa beşinci ve altıncı hikayelerdir); ancak en kısa hikayenin kendisi ana kümede kalır. Kısa metinlerde z-skorlu MFW sayımları
+Hikaye uzunluğu kümelerle kısmen örtüşür: tekil kümeler en kısa ikinci ve üçüncü hikayelerdir;
+1 000 belirtecin altındaki dokuz hikayenin hiçbiri 0. kümede değildir. Ancak en kısa hikayenin
+kendisi tek başına kalmaz, 1. kümededir. 0. ve 1. kümelerin ayrımı zayıftır: 40,5 yüksekliğinde
+birleşirler; bu, 1. kümenin kendisinin oluştuğu 39,6'nın ancak biraz üstündedir. Kısa metinlerde z-skorlu MFW sayımları
 gürültülenir, dolayısıyla kısa hikayeler konudan bağımsız olarak ana buluttan uzaklaşma eğilimindedir. Bu
 yöntem hatası değil — küçük *N* için MFW kestirim varyansının doğal sonucudur:
 

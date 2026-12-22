@@ -1,9 +1,11 @@
-# Function-word list for tr — top 200 closed-class tokens by frequency
+# Function-word list for tr — frequent closed-class tokens, edited by hand
 # UPOS filter: ['ADP', 'AUX', 'CCONJ', 'DET', 'PART', 'PRON', 'SCONJ']
 # Source treebank(s): UD_Turkish-BOUN
-# Generated: 2026-04-19 by scripts/regenerate_function_words.py @ de0a50f
-# Edited by hand afterwards, so a regenerated file will differ: removed one misspelling of 'bir'
-# (i + combining dot above, from lower-casing 'BİR'), which took every count away from 'bir'.
+# Generated: 2026-04-19 by scripts/regenerate_function_words.py @ de0a50f (top 200)
+# Edited by hand afterwards, so a regenerated file will differ. Removed: one misspelling of 'bir'
+# (i + combining dot above, from lower-casing 'BİR'), which took every count away from 'bir', and
+# 49 suffixes, copula fragments and content words (such as di, dır, tim, lı, sanız, sam) that come
+# from the way the treebank splits words. Added: 'mü', next to mi, mı and mu.
 
 bir
 ve
@@ -19,24 +21,16 @@ ile
 ama
 olarak
 ne
-du
 kadar
 ben
-dı
 sonra
-ken
 diye
 ya
 değil
 ise
-tı
-di
 benim
-dır
-ti
 bana
 göre
-sa
 onun
 kendi
 tüm
@@ -44,57 +38,45 @@ ancak
 mi
 biri
 çünkü
-dir
 bunu
 onu
 beni
 bütün
 hiçbir
-ydi
 hem
 şu
-tu
 bunun
 bizim
 biz
 veya
 mı
-dum
 karşı
 bazı
 yani
 önce
 ona
 birkaç
-tir
 fakat
 sen
-ydı
 size
 buna
 üzere
 orada
-se
 doğru
 burada
 siz
 birçok
 bunlar
-tur
 bize
 mu
+mü
 onlar
-dur
 eğer
-tır
 birlikte
 olan
 kendini
-mış
 bizi
-tü
 rağmen
-muş
 onların
 değildir
 onları
@@ -105,29 +87,22 @@ sizin
 bunları
 bundan
 kimi
-tım
 beri
 senin
 seni
-miş
 kendisine
 çok
-duk
 bunların
 neler
 kim
-tim
 onlara
 onunla
 kendine
-dim
 çoğu
 itibaren
 olduğunu
 sizi
 değildi
-lı
-dım
 idi
 ait
 hatta
@@ -136,23 +111,16 @@ karşın
 ilişkin
 yönelik
 birbirine
-sanız
 kendimi
 hepsi
 buraya
-li
-kü
 ondan
 oradan
 olduğu
-yken
-sak
-yse
 dolayı
 kendisi
 benden
 iken
-seniz
 bence
 şunu
 bizde
@@ -160,27 +128,17 @@ herhangi
 benimle
 kendilerini
 bazıları
-dik
 oysa
-dık
-ydü
 birisi
 bizler
 hepimiz
-yım
 bunlardan
-tik
 dek
 buradan
-dür
 değilim
 misiniz
-kiler
-ydu
 nereye
 nedir
-sam
-dü
 dair
 birinin
 nerede
@@ -193,14 +151,10 @@ bende
 kendilerine
 hiç
 hepsinin
-acaktı
 neyi
 neden
 kendinizi
 hepsini
-yız
-sem
 kimse
-tum
 bizden
 olsa
