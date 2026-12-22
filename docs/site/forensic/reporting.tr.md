@@ -26,7 +26,7 @@ build_forensic_report(
 )
 ```
 
-`lr_summaries` içindeki değerler kalibre edilmiş olabilirlik oranları olmalıdır; örneğin vakanın kendi denemesi için `CalibratedScorer.predict_log_lr` çıktısı. Ham bir General Impostors puanı bir kazanma oranı, bir Unmasking puanı ise bir doğruluk düşüşü ölçüsüdür; hiçbiri LR değildir, bu nedenle önce [kalibrasyondan](calibration.md) geçirilmelidir. Sözel ifade, sayısal `lr` (veya `10 ** log_lr`) değerinden `bitig.forensic.verbal_scale.lr_verbal_statement` ile hesaplanır ve hiçbir zaman elle yazılmaz.
+`lr_summaries` içindeki değerler kalibre edilmiş olabilirlik oranları olmalıdır; örneğin vakanın kendi denemesi için `CalibratedScorer.predict_log_lr` çıktısı. Ham bir General Impostors puanı bir kazanma oranı, bir Unmasking puanı ise ortalama bir sınıflandırma doğruluğudur (düşük = aynı yazara daha çok benzer); hiçbiri LR değildir, bu nedenle önce [kalibrasyondan](calibration.md) geçirilmelidir (Unmasking için `1 - accuracy_mean`). Kalibrasyon yoksa bir Unmasking puanını yalnızca benzer tür ve uzunlukta bilinen çiftlerin puanlarıyla birlikte ve `warnings` değerini koruyarak raporlayın. Sözel ifade, sayısal `lr` (veya `10 ** log_lr`) değerinden `bitig.forensic.verbal_scale.lr_verbal_statement` ile hesaplanır ve hiçbir zaman elle yazılmaz.
 
 `lr_summaries` içindeki her anahtar, sonuçta kayıtlı `method_name` ile aynı olmalıdır: örneğin `bitig.forensic.GeneralImpostors` için `general_impostors`, bir `bitig run` `verify` yöntemi için `general_imposters_<delta>` (`general_imposters_cosine` gibi). Hiçbir sonuçla eşleşmeyen bir anahtar `UserWarning` verir ve rapora girmez.
 

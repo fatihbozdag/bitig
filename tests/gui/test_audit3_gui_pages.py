@@ -484,6 +484,22 @@ def _forensic_inputs(user: Any, tmp_path: Path) -> None:
         _one(user, ui.input, "Impostor pool").value = str(tmp_path / "pool")
 
 
+_UNMASKING_VALUES = {
+    "accuracy_mean": 0.822,
+    "accuracy_curve": [1.0, 0.966, 0.5],
+    "accuracy_drop": 0.5,
+    "curve_sd_over_resamples": [0.0, 0.031, 0.02],
+    "n_rounds_measured": 2,
+    "n_q_words": 2000,
+    "n_k_words": 9000,
+    "n_q_chunks": 4,
+    "n_k_chunks": 18,
+    "n_chunks_used_per_side": 4,
+    "elimination_counts": [{"the": 9}, {"of": 7}],
+    "warnings": [],
+}
+
+
 def test_unmasking_shows_the_curve_and_uses_the_chosen_language(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -494,10 +510,7 @@ def test_unmasking_shows_the_curve_and_uses_the_chosen_language(
     def fake_verify(self: Any, *, questioned: str, known: Any, extractor: Any) -> Result:
         seen.append(known.language)
         release.wait(20)
-        return Result(
-            method_name="unmasking",
-            values={"accuracy_curve": [1.0, 0.966, 0.5], "n_q_chunks": 4},
-        )
+        return Result(method_name="unmasking", values=_UNMASKING_VALUES)
 
     monkeypatch.setattr(forensic.Unmasking, "verify", fake_verify)
     get_state().language = "de"
@@ -516,6 +529,9 @@ def test_unmasking_shows_the_curve_and_uses_the_chosen_language(
         text = _texts(user)
         assert "`1.00, 0.97, 0.50`" in text
         assert "**`n_q_chunks`**: `4`" in text
+        assert "(`accuracy_mean`)**: `0.822` (low = more same-author-like)" in text
+        assert "not a verdict; compare it with known pairs of similar genre and length" in text
+        assert "draws**: `0.031`" in text
 
         with user:
             _one(user, ui.number, "chunk_size").value = None

@@ -108,41 +108,133 @@ The corpus-level variant raises `ValueError` for `target_ids` that are not in th
 
 ## Unmasking
 
-*Use when:* you have long same-author prose candidates (novel chapters, long essays,
-blog archives) and want a distribution-free verification — the accuracy-drop curve
-itself is interpretable evidence.
-*Don't use when:* your documents are short (<~1500 words per side) — Unmasking needs
-enough chunks to run cross-validation meaningfully.
-*Expect:* an accuracy curve across elimination rounds; same-author pairs show a steep
-drop, different-author pairs stay high (small drop).
+*Use when:* you have two long texts (at least 5,000 words each, better 10,000 or more) and
+known same-author and different-author pairs of similar genre and length to compare with.
+*Don't use when:* either text is short, or you have no comparison pairs. If you have texts by
+other authors, start with a method that uses them and take Unmasking as a second opinion.
+*Expect:* `accuracy_mean`, the mean accuracy with which chunks of the two texts are told apart
+while the most telling features are removed. **Low means more same-author-like.** It is not a
+verdict, and bitig ships no threshold for it.
 
-Koppel & Schler (2004). A distribution-free, long-text verification method. Chunk Q
-and K into word-windows, then iteratively:
+Koppel & Schler (2004), in the version of Koppel, Schler & Bonchek-Dokow (2007). The questioned
+text Q and the known text K are cut into chunks of 500 words. Then:
 
-1. Train a binary classifier to distinguish Q-chunks from K-chunks.
-2. Measure CV accuracy.
-3. Remove the **top-N most-Q-discriminating** and **top-N most-K-discriminating**
-   features (2 × N per round per Koppel & Schler).
-4. Repeat.
+1. **Balance.** If one side has more chunks, a random surplus is discarded, so that both sides
+   have the same number. This is done 5 times and the results are averaged.
+2. **Train and measure in cross-validation folds.** In each fold, a linear SVM learns to tell Q
+   chunks from K chunks, and its accuracy is measured on the held-out chunks.
+3. **Remove** the 3 features that point most strongly to Q and the 3 that point most strongly
+   to K, chosen in each fold without the held-out chunks. Repeat steps 2 and 3 for 10 rounds.
 
-Same-author documents are stylistically similar: once a few surface differences are
-removed, the classifier collapses quickly (large drop). Different-author documents keep
-yielding discriminating features, so accuracy stays high (small drop).
+The curve has 11 points: one before any removal and one after each round. Guessing gives about
+50 %, whatever the lengths of the two texts.
 
 ```python
 from bitig.features import MFWExtractor
 from bitig.forensic import Unmasking
 
-unmasking = Unmasking(chunk_size=500, n_rounds=10, n_eliminate=3, seed=42)
-result = unmasking.verify(
+result = Unmasking(seed=42).verify(
     questioned=questioned_text,            # str, Document, or Corpus
     known=known_text,
-    extractor=MFWExtractor(n=200, scale="zscore", lowercase=True),
+    extractor=MFWExtractor(n=250, scale="zscore", lowercase=True),
 )
-result.values["accuracy_curve"]    # list[float], length n_rounds
-result.values["accuracy_drop"]     # scalar summary (curve[0] - curve[-1])
-result.values["eliminated_per_round"]   # auditable per-round feature removal
+result.values["accuracy_mean"]     # the main score: low = more same-author-like
+result.values["accuracy_curve"]    # list[float], length n_rounds + 1
+result.values["warnings"]          # list[str], empty if there are none
 ```
+
+### Reading the result
+
+| Value | Meaning |
+|---|---|
+| `accuracy_mean` | Mean of the curve. Compare it with the same number for known pairs. |
+| `accuracy_curve` | Cross-validated accuracy before removal and after each round. |
+| `accuracy_initial`, `accuracy_final`, `accuracy_drop` | First point, last point and their difference. The drop is descriptive only: a large drop does not mean same author. |
+| `curve_sd_over_resamples` | How much each point of the curve varied over the 5 balanced draws. |
+| `n_rounds_measured` | Rounds with a measured accuracy. If the features run out, the curve stops there. |
+| `n_q_words`, `n_k_words`, `n_q_chunks`, `n_k_chunks`, `n_chunks_used_per_side` | Size of both sides, and the number of chunks each side contributed to a draw. |
+| `elimination_counts` | For each round, in how many of the fold models (10 folds × 5 draws) each feature was removed. |
+| `warnings` | Warnings about length or about features that ran out. |
+
+Do not expect same-author texts to fall to 50 %. In a test on English novels (below), the average
+curve for two books by one author went from 98 % to 86 % at 10,000 words per side, and for two
+authors from 100 % to 95 %. Only 1 % of the same-author pairs reached 60 % in any round.
+
+### How long the texts must be
+
+The rule applies to the shorter side.
+
+| Shorter side | What `verify` does |
+|---|---|
+| under 5,000 words | Raises `ValueError`. `allow_short=True` runs it anyway and records this in the result. |
+| 5,000 to 9,999 words | Runs with a `UserWarning`, also stored in `warnings`: exploratory only. |
+| 10,000 words or more | Runs without a warning. |
+
+The 5,000 line is a judgement, not a sharp break: 3,000 and 5,000 words did about equally well.
+The numbers come from a test on 31 authors of English novels, with 93 pairs of books by the
+same author and 186 pairs by different authors. AUC is the chance that a same-author pair gets
+the lower score: 0.5 is guessing, 1 is perfect. Brackets are 95 % intervals.
+
+| Words per side | AUC of `accuracy_mean` | AUC of `accuracy_drop` |
+|---|---|---|
+| 1,500 / 1,500 | 0.68 (0.61–0.76) | 0.56 |
+| 3,000 / 3,000 | 0.74 (0.65–0.83) | 0.66 |
+| 5,000 / 5,000 | 0.73 (0.65–0.80) | 0.69 |
+| 10,000 / 10,000 | 0.83 (0.78–0.89) | 0.79 |
+| 20,000 / 20,000 | 0.90 (0.85–0.94) | 0.86 |
+| 3,000 / 30,000 | 0.79 (0.72–0.86) | 0.64 |
+| 5,000 / 50,000 | 0.82 (0.75–0.89) | 0.74 |
+| 10,000 / 50,000 | 0.92 (0.87–0.96) | 0.88 |
+
+With a cut-off set on novels by other authors at the same length, the average of the two error
+rates was 32 % at 5,000 words per side, 27 % at 10,000 and 18 % at 20,000. On the same pairs,
+cosine Delta with other novels as a reference corpus had a higher AUC at every length (0.87 at
+5,000 words per side, 0.91 at 10,000, 0.93 at 20,000). General Impostors was not compared.
+
+### Comparison pairs
+
+A cut-off does not carry over from one genre to another. The cut-offs learned on novels called
+82 % of 105 Hamilton/Madison pairs of about 4,000 words, and 89 % of 36 pairs of about 8,000
+words, "same author". To read a score:
+
+1. Collect texts of the genre, period and length of your case, by several authors with at least
+   two texts each. Cut them to the lengths of Q and K.
+2. Run `verify` with the same settings and extractor on same-author pairs and on
+   different-author pairs.
+3. See where the score of your case falls among them, or turn it into a likelihood ratio with
+   [`CalibratedScorer`](calibration.md#calibratedscorer). Pass `1 - accuracy_mean`, so that
+   higher means more same-author-like.
+
+```python
+from bitig.forensic import CalibratedScorer
+
+scores = [1 - r.values["accuracy_mean"] for r in comparison_results]
+scorer = CalibratedScorer(method="platt").fit(scores, labels)   # 1 = same author, 0 = different
+scorer.predict_log_lr([1 - result.values["accuracy_mean"]])
+```
+
+### Settings
+
+| Parameter | Default | Purpose |
+|---|---|---|
+| `chunk_size` | 500 | Words per chunk. 250 is an option; use one value for the case and its comparison pairs. |
+| `n_rounds` | 10 | Elimination rounds |
+| `n_eliminate` | 3 | Features removed per side in each round |
+| `n_folds` | 10 | Cross-validation folds; lowered to the number of chunks per side if that is smaller |
+| `n_resamples` | 5 | Balanced draws that are averaged |
+| `min_chunks_per_class` | 3 | Minimum chunks on each side |
+| `allow_short` | `False` | Run with fewer than 5,000 words on the shorter side |
+| `seed` | 42 | Seed of the draws and folds |
+
+Use 250 features, as published, and an extractor that scales them, such as `scale="zscore"`.
+With thousands of features, removing six per round changes little. The extractor you pass is
+copied and fitted on each draw; it is not changed itself. In a `Corpus`, every document is
+chunked separately, so a document shorter than `chunk_size` becomes one short chunk. Join short
+texts first.
+
+Results from bitig versions with `eliminated_per_round` in their values come from an earlier
+procedure. They have no `procedure` parameter (now `"ks2007"`), and their numbers must not be
+compared or calibrated together with new ones.
 
 Language-dependent extractors such as `FunctionWordExtractor` use the language of the `Corpus`
 inputs. Two corpora of different languages raise `ValueError`. Plain strings and `Document`
@@ -153,9 +245,10 @@ another language, pass `Corpus(documents=[...], language="tr")`.
 
 | Situation | Pick |
 |---|---|
-| Short CMC / threat texts (< ~2000 words total) | `GeneralImpostors`. Unmasking needs more text per side to run CV meaningfully. |
-| Long prose (novels, essays, blog archives) | `Unmasking` — the accuracy-drop curve is directly interpretable. Pair with GI as a second opinion. |
-| Building an evidential report | Run both, calibrate both with `CalibratedScorer`. Report each method's result; do not average their scores. |
+| Either text under 5,000 words | `GeneralImpostors`. Unmasking refuses such texts by default. |
+| Texts by other authors are available | A method that uses them. For texts of 10,000 words or more, add Unmasking as a second opinion. |
+| Two long texts and no impostor pool | `Unmasking`, read against known pairs of the same genre and length. |
+| Building an evidential report | Calibrate each method with `CalibratedScorer`. Report each method's result; do not average their scores. |
 
 ## Reference
 
