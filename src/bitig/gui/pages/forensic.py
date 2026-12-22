@@ -40,7 +40,7 @@ _DISTORTION_MODES = {
 
 def _build_extractor(kind: str) -> Any:
     if kind == "mfw":
-        return MFWExtractor(n=500)
+        return MFWExtractor(n=500, lowercase=True)
     if kind == "char_ngram":
         return CharNgramExtractor(n=3)
     raise ValueError(f"unknown extractor kind {kind!r}")
@@ -203,7 +203,10 @@ def forensic_page() -> None:
                     known = await io_bound(distort_corpus, known, mode=distortion_mode_select.value)
                     from bitig.forensic import distort_text
 
-                    q_text = distort_text(q_text, mode=distortion_mode_select.value)
+                    # Same word list as the known texts; the default would be English.
+                    q_text = distort_text(
+                        q_text, mode=distortion_mode_select.value, language=language
+                    )
 
                 verifier_kind = verifier_select.value
                 if verifier_kind == "unmasking":

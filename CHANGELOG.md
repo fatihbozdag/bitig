@@ -6,6 +6,128 @@ Remediation of the 2026-09-26 audit (`design/audit-2026-09-26.md`) and of a foll
 December 2026. Several changes alter numbers bitig produces or refuse inputs it used to accept;
 they are marked **[results]** and **[breaking]**.
 
+### What to re-run
+
+Everything in this section except the last group replaces numbers that were wrong or not comparable.
+The sections after it list further result changes, marked **[results]**.
+
+| If you used | Re-run |
+|---|---|
+| Function words or text distortion on German, Spanish or French texts; function words on Turkish texts | yes |
+| Readability on Spanish texts; Bezirci-Yılmaz on Turkish texts; Ateşman if the texts contain â, î, û | yes |
+| POS, dependency or sentence-length extractors on non-English texts without `spacy_model=` | yes |
+| Distortion on the GUI Forensic page with a language other than English | yes; the old results are not valid |
+| Unmasking in Python on non-English `Corpus` objects with a language-dependent extractor | yes |
+| General Impostors (`kind: verify`, Cases) with unequal numbers of documents per author | yes |
+| Likelihood ratios from `CalibratedScorer` with Platt scaling (the default) | yes, refit first |
+| A consensus tree or figure with `subsample` below 1 (the default) or `support_threshold` below 0.5, or any consensus figure | yes |
+| An existing Case or `study.yaml` with most frequent words | no; see *Upper and lower case* |
+
+**Languages other than English**
+
+- **[results]** The German, Spanish and French function-word lists contain the common contractions
+  (`im am zum zur vom beim ins`; `al del`; `au aux` and the `auquel` / `duquel` forms), and French
+  also `ne`, `n'` and `t'`. In French, the verb after `n'` and `t'` (`n'est`, `t'ai`) is counted
+  too. Eighteen French entries that could never match and the English `the` and `and` in the German
+  list are gone. Text distortion uses the same lists.
+- **[results]** The Turkish function-word list no longer contains a corrupted second `bir` that took
+  all its counts, so that the `bir` column was always 0. The list has 199 words. Delta values that
+  average over columns shift by 200/199 in addition to the change in the `bir` column.
+- **[results]** Bezirci-Yılmaz uses the average number of words with 3, 4, 5 and 6 or more syllables
+  per sentence, as the 2010 paper defines it. It used shares of all words, so scores were far too low
+  (by a factor of about 2.7 on the 28 stories of the Turkish example). Recompute reported scores and
+  thresholds.
+- **[results]** Turkish syllable counts include â, î and û: `hâlâ` has 2 syllables, not 0. Ateşman
+  scores of texts without these letters do not change.
+- **[results]** The Spanish syllable counter counts the word `y`, separates hiatus (`día`, `país`,
+  `leer`, `poeta`) and treats the u of `que, qui, gue, gui` as silent. Fernández-Huerta and
+  Szigriszt-Pazos scores fall by about 5 points.
+- **[results]** `PosNgramExtractor`, `DependencyBigramExtractor` and `SentenceLengthExtractor` (Python
+  only) take the model from the corpus language, and Turkish is parsed by Stanza. They applied the
+  English model to every language. You may need to install the model for your language. English
+  values do not change, but the provenance hashes of these extractors do.
+- The same three extractors accept `language=`. `spacy_model=` still names the model and is loaded
+  by spaCy. A language bitig does not know needs `spacy_model=`; it was tagged as English.
+  **[breaking]**
+- **[results]** GUI Forensic page: with distortion on, the questioned text is masked with the word
+  list of the language selected on the page. It was always masked with the English list while the
+  known and impostor texts used the right one, so the texts looked different whoever wrote them.
+- **[results]** `Unmasking.verify` keeps the language of its `Corpus` inputs, so
+  `FunctionWordExtractor` and other language-dependent extractors no longer use English silently. Two
+  corpora of different languages raise `ValueError`. Plain strings, most-frequent-word and character
+  n-gram features do not change. **[breaking]**
+
+**Verification and likelihood ratios**
+
+- **[results]** Corpus-level General Impostors (`bitig run` with `kind: verify`, Cases): when authors
+  have different numbers of training documents, each iteration draws the same number for the
+  candidate and every sampled impostor, and measures `cosine` from the mean of the drawn documents.
+  Before, the document counts alone moved the score: with
+  `burrows`, a candidate with 8 documents against impostors with 1 "verified" all 300 unrelated
+  texts of a simulation, and now 6. Runs with unequal counts give a `UserWarning` and record
+  `training_documents_per_author` and `documents_drawn_per_author` (smallest and largest number
+  drawn). Scores for equal counts do not change.
+- Two limits remain. An author with a single document costs much power: with novels, the true author
+  was verified in 143 of 240 trials with four documents per author, but in only 39 of 240 when each
+  impostor author had one document and the candidate eight. And `verified` is
+  not a test at the 5% level: with four documents per author, the default threshold verified 8% of
+  unrelated texts in the simulation and 18% with novels.
+- **[results]** `CalibratedScorer(method="platt")`, the default: the likelihood ratio no longer
+  depends on the units of the scores. The same 48 trials gave a top log10 LR of 0.75 on a 0–1 scale
+  and 6.62 on a 0–100 scale; now both give 1.68. Scores are standardised and fitted without a penalty
+  on Platt's smoothed targets, and |log10 LR| is capped at log10 of the number of calibration trials,
+  with a warning, as for isotonic. LRs from scores between 0 and 1, such as General Impostors scores,
+  usually become larger, and LRs from scores on large scales smaller. `log_lr_cap_` is no longer
+  `None` for Platt after `fit`. A fitted Platt scorer pickled by an older version is refused when
+  loaded; fit it again.
+
+**Consensus trees**
+
+- **[results]** Bootstrap consensus trees (`bitig consensus`, `kind: consensus`, `BootstrapConsensus`)
+  list every document exactly once. With the default `subsample` of 0.8, clades that contradict each
+  other could all enter the tree, so the Newick file repeated documents (5,190 entries for the 71
+  papers of the Federalist example) and tree programs could reject it. Clades with support strictly
+  above `support_threshold` are now taken in descending support, skipping any that contradicts one
+  already taken. A clade must also have been possible in at least a tenth of the trees, and in at
+  least two. The rest stays unresolved. Trees made with `subsample: 1.0` and a `support_threshold` of
+  0.5 or more do not change, unless the run built only one tree. A warning says when a small
+  `subsample` leaves no clade that meets this minimum.
+- **[results]** The support of a clade is the fraction of trees containing all its members in which it
+  appears; a subsample's root no longer counts as a clade.
+- **[results]** The consensus figure (`consensus_tree.png`, `plot_bootstrap_consensus_tree`) shows the
+  same tree as the Newick string, and each percentage is the support of the clade it stands on. The
+  figure came from a separate clustering and its percentages were not clade support; do not cite
+  percentages read from older figures. It is now horizontal and grows with the number of documents,
+  and unresolved groups share one vertical line.
+- New: consensus results contain `consensus_clades`, the clades of the tree with their members,
+  support and number of eligible trees. Pass it to `plot_bootstrap_consensus_tree(..., clades=...)`.
+  Results from older versions lack it and still plot, with a warning. `min_support_annotate` defaults
+  to 0, so every drawn clade is labelled.
+
+**Upper and lower case (existing work stays valid)**
+
+- **[results]** New Cases (`delta_attribution`, `exploration`), new studies saved from the GUI Study
+  page (most frequent words and word n-grams), the GUI Forensic page with most frequent words, and
+  new `bitig init` projects count "The" and "the" as the same word, like the command-line methods.
+  They write `lowercase: true` explicitly. Attributions can differ from those of an earlier case or
+  study on the same texts: on the Federalist papers, No. 55 moves from Hamilton to Madison with the
+  default Delta recipe. Keeping case apart was a legitimate choice, not an error; the change makes the
+  entry points agree and does not make attribution more accurate. General Impostors, Zeta and
+  function words have always ignored case.
+- This change does not require anyone to re-run an existing case or study. Cases made by earlier
+  versions keep their `study.yaml` and their upper/lower-case setting, and so do their forks. Other
+  entries can still apply, such as the equal draws for General Impostors cases. To compare an old Delta or
+  exploration case with a new one, or with `bitig delta`, turn on *Ignore case* in its recipe drawer
+  and re-run it; fork a signed case first. In an existing `study.yaml`, add `lowercase: true` to the
+  `mfw` feature. Scores from the GUI Forensic page with most frequent words are comparable with new
+  ones only after repeating the verification there.
+- Choosing another recipe for an existing case (`Case.change_recipe`, or *Save* in another recipe's
+  drawer) applies the new setting. Custom studies are stored as written.
+- The recipe drawer and the GUI Study page have an *Ignore case* switch. For an older case the drawer
+  shows the value in force and does not change it unless you do. New
+  `bitig.recipes.new_case_overrides`; `resolve_recipe(recipe_id)` without overrides still returns the
+  settings of older cases.
+
 ### Forensic Lab (Cases)
 
 - Case runs analyse only registered evidence, re-hashed as it is read; every recipe runs
@@ -80,9 +202,6 @@ they are marked **[results]** and **[breaking]**.
 - **[results]** MFW z-scores use `count / document token count` (was: counts
   renormalised over the retained vocabulary). Delta, PCA, General Impostors and
   rolling Delta values change.
-- **[results]** Bootstrap consensus: a clade's support is the fraction of trees containing
-  all its members in which it appears; a subsample's root no longer counts as a clade;
-  majority rule is strictly > `support_threshold`.
 - **[results]** `bitig run` honours `preprocess.language`; the study seed reaches every
   stochastic method.
 - **[results]** `Corpus.hash` binds texts to ids and metadata (scheme 2, recorded as
@@ -140,9 +259,6 @@ they are marked **[results]** and **[breaking]**.
   are the same, and names an unknown group. **[breaking]**
 - General Impostors and Rolling Delta refuse `target_ids` that are not in the corpus; a misspelt
   questioned document used to stay in the training set. **[breaking]**
-- The `verify` method warns when authors have different numbers of training documents and records the
-  counts (`training_documents_per_author`): the score depends on them, and `chance` is then not the
-  no-signal rate. Scores are unchanged.
 - Stricter input checks. **[breaking]** `forensic.GeneralImpostors.verify` and
   `HierarchicalGroupComparison` refuse NaN or infinite features; Delta refuses a matrix without
   features; `CalibratedScorer.fit` needs at least 2 trials per class;
@@ -216,6 +332,8 @@ they are marked **[results]** and **[breaking]**.
   reproducible.
 - **[results]** `bitig ingest --language` selects the language's default model and backend; it always
   loaded the English model. An explicit `--spacy-model` is always loaded by spaCy.
+- A spaCy or Stanza model that is not installed gives an error naming the install command, in Python
+  and in `bitig ingest`. This includes a Stanza model that cannot be downloaded for lack of a network.
 - `bitig classify` prints precision, recall, F1 and support per class. `bitig cache` commands no
   longer create the directory they inspect.
 - `bitig report` and `build_forensic_report` show result values and list failed methods. HTML reports

@@ -22,12 +22,11 @@ bitig info
 
 `language` satırı `tr` gösterir.
 
-Stanza (`spacy-stanza` aracılığıyla) yalnızca `bitig ingest` ve Python API'deki
-`SpacyPipeline(language="tr")` için gereklidir. POS, bağımlılık ve cümle uzunluğu çıkarıcıları
-yalnızca yerel spaCy modellerini yükler ve Stanza'yı kullanamaz. `bitig run` komutunun
-oluşturduğu öznitelikler (MFW, n-gramlar,
-işlev sözcükleri, noktalama, sözcüksel çeşitlilik, okunabilirlik) ham metin üzerinde çalışır ve
-Stanza'yı hiç yüklemez.
+Stanza (`spacy-stanza` aracılığıyla) yalnızca `bitig ingest` için ve Python API'de
+`SpacyPipeline(language="tr")` ile Türkçe derlemi Stanza'yla ayrıştıran POS, bağımlılık ve cümle
+uzunluğu çıkarıcıları için gereklidir. `bitig run` komutunun oluşturduğu öznitelikler (MFW,
+n-gramlar, işlev sözcükleri, noktalama, sözcüksel çeşitlilik, okunabilirlik) ham metin üzerinde
+çalışır ve Stanza'yı hiç yüklemez.
 
 ## Derlem
 
@@ -64,8 +63,9 @@ bağlıdır.
 
 ## Çıktılar
 
-İskele Türkçe çalışması **MFW** (ilk 1 000 sözcük, z-skorlu) oluşturur ve **Burrows Delta**
-çalıştırır. `bitig run`, yöntem başına bir klasör ve çalıştırma yapılandırmasını yazar:
+İskele Türkçe çalışması **MFW** (ilk 1 000 sözcük, büyük/küçük harf ayrımı
+olmadan, z-skorlu) oluşturur ve **Burrows Delta** çalıştırır. `bitig run`,
+yöntem başına bir klasör ve çalıştırma yapılandırmasını yazar:
 
 ```
 results/first-run/
@@ -195,21 +195,23 @@ noktasını kabul eder (örn. `stefan-it/bert5urk`). Bu, `bitig[embeddings]` eki
 
 - **Morfoloji.** Türkçe eklemeli bir dildir; `evlerinizden` gibi bir belirteç `ev+ler+iniz+den`
   biçimlerini tek formda bir araya getirir. Stanza'nın varsayılan Türkçe modeli bu tür
-  biçimler için lemma ve etiket verir. Onu `SpacyPipeline(language="tr")` ile kullanın; bitig'in
-  kendi öznitelik çıkarıcıları bu lemma ve etiketleri okumaz. Stilometrik çözümleme açısından
-  bu morfolojik zenginlik, sözcük düzeyi MFW listelerini
-  doğrudan Türkçe'ye uygulamak yerine lemma tabanlı ya da kök tabanlı öznitelikleri
-  tercih etmeyi gerektirebilir.
-- **Hece sayımı.** Hem Ateşman hem de Bezirci-Yılmaz, Türkçe yazıma özel bir sesli harf sayacı
-  kullanır (`ı`, `ğ`, `ş`, `ç`, `ü`, `ö` dahil).
+  biçimler için lemma ve etiket verir. Onu `SpacyPipeline(language="tr")` ile ya da derlem dili Türkçe
+  olduğunda (`Corpus(..., language="tr")`) Stanza'yı kendiliğinden seçen `PosNgramExtractor`
+  (etiketler) ve `DependencyBigramExtractor` (lemmalar ve bağımlılık ilişkileri) ile kullanın.
+  Stilometrik çözümleme açısından bu morfolojik zenginlik, sözcük düzeyi MFW listelerini doğrudan
+  Türkçe'ye uygulamak yerine lemma tabanlı ya da kök tabanlı öznitelikleri tercih etmeyi
+  gerektirebilir.
+- **Hece sayımı.** Hem Ateşman hem de Bezirci-Yılmaz, her sesli harfi bir hece sayar: `a`, `e`,
+  `ı`, `i`, `o`, `ö`, `u`, `ü` ve eski yazımlardaki düzeltme işaretli `â`, `î`, `û` (`hâlâ` iki
+  hecelidir).
 - **İşlev sözcükleri.** Paketlenmiş liste, Türkçe'nin kapalı sınıf ilgeçlerine, bağlaçlarına ve
   söylem parçacıklarına dayanır (örn. `ile`, `ancak`, `fakat`, `çünkü`, `ki`, `ise`).
 
 ## Sorun giderme
 
-- **`ModuleNotFoundError: No module named 'spacy_stanza'`** — şunu çalıştırın:
+- **`bitig requires spacy-stanza for the 'spacy_stanza' backend`** — şunu çalıştırın:
   `uv pip install 'bitig[turkish]'`.
-- **`FileNotFoundError: ... stanza_resources/tr/default.zip`** — şunu çalıştırın:
+- **`Stanza model for language 'tr' not found or not downloadable`** — ağ erişimi varken şunu çalıştırın:
   `python -c "import stanza; stanza.download('tr')"`. Model yaklaşık
   340 MB indirme gerektirir ve diskte yaklaşık 700 MB yer kaplar.
 - **MPS'de çok yavaş ilk aktarım.** Stanza'nın Türkçe modeli henüz Apple Silicon MPS'i

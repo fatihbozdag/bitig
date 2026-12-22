@@ -176,7 +176,7 @@ print(f"mean score (target trials): {scores[labels == 1].mean():.3f}")
 print(f"mean score (non-target):    {scores[labels == 0].mean():.3f}")
 ```
 
-Output on this synthetic setup (bitig 0.3.2 with numpy 2.5.3 and scikit-learn 1.10.0):
+Output on this synthetic setup (bitig's development version with numpy 2.5.3 and scikit-learn 1.10.0):
 
 ```
 Corpus: 80 documents from 40 authors
@@ -212,17 +212,21 @@ print(f"log-LR range:               [{test_log_lrs.min():.2f}, {test_log_lrs.max
 ```
 
 ```
-calibrated posterior range: [0.11, 0.81]
-log-LR range:               [-0.79, 0.73]
+UserWarning: 3 log-LR value(s) reached the calibration-size cap (|log10 LR| <= 1.68); the calibration set cannot support stronger evidence
+calibrated posterior range: [0.02, 0.95]
+log-LR range:               [-1.68, 1.35]
 ```
 
 `predict_log_lr` divides out the calibration set's prior odds (here 21 target / 27
 non-target trials), so the log-LR is not simply the logit of the posterior. Each value
-is the LR **for one trial**: every same-author test trial here gets log₁₀ LR = +0.73
-(LR ≈ 5.4), the different-author trials get between −0.79 and +0.15 (LR ≈ 0.16 to
-1.4). Platt scaling (`sklearn` `LogisticRegression` with its default regularisation)
-keeps the posteriors well inside (0, 1) even though the scores separate the classes
-perfectly, so these LRs are modest.
+is the LR **for one trial**: every same-author test trial here gets log₁₀ LR = +1.35
+(LR ≈ 22), the different-author trials get between −1.68 and +0.19 (LR ≈ 0.02 to 1.6).
+
+The scores separate the two classes perfectly in the calibration set, so the number of
+calibration trials limits how strong the evidence can be. Platt's smoothed targets keep
+the fitted curve finite, and `|log₁₀ LR|` is capped at `log₁₀(n)`, here `log₁₀(48)` =
+1.68. The warning says that three different-author trials reached this cap. See
+[Calibration](../forensic/calibration.md#platt-calibration).
 
 ## 6. PAN evaluation
 
@@ -248,19 +252,20 @@ Output on the synthetic setup:
   auc          1.000
   c_at_1       0.999
   f05u         0.960
-  brier        0.043
-  ece          0.192
-  cllr_bits    0.324
+  brier        0.013
+  ece          0.068
+  cllr_bits    0.128
   n_target     19
   n_nontarget  13
 ```
 
 The random 60/40 split leaves 32 test trials (19 same-author, 13 different-author).
-One different-author trial has p = 0.524, inside the 0.05 band, so it is a non-answer.
+One different-author trial has p = 0.549, inside the 0.05 band, so it is a non-answer.
 The PAN evaluator treats only p = 0.5 exactly as a non-answer; that is the default
 (`c_at_1_margin=0.0`, `f05u_margin=0.0`), and only the default is comparable with
-published PAN scores. AUC is perfect, but ECE (0.19) and C_llr (0.32 bits) show the
-calibrated outputs are under-confident.
+published PAN scores. AUC is perfect. ECE (0.07) and C_llr (0.13 bits) are low but not 0:
+the same-author trials get p = 0.95 rather than 1, and one different-author trial has an
+LR slightly above 1.
 
 ## 7. Tippett plot
 
@@ -347,7 +352,7 @@ print(f"report: {run_dir / 'report.html'}")
 ```
 
 ```
-case T_A30_same: log10 LR = +0.73, LR = 5.37
+case T_A30_same: log10 LR = +1.35, LR = 22.32
 report: pan_demo/report.html
 ```
 

@@ -30,7 +30,7 @@ my-study/
 ├── .bitig/cache/    # spaCy DocBin cache
 ├── .gitignore
 ├── README.md        # short pointer
-└── study.yaml       # declarative study config (Burrows Delta on 1000 MFW)
+└── study.yaml       # declarative study config (Burrows Delta on 1000 MFW, case ignored)
 ```
 
 - `--target, -t` — directory to create (default `./<name>`)
@@ -56,7 +56,7 @@ bitig ingest corpus/ --metadata corpus/metadata.tsv [--no-strict] [--spacy-model
 - `--cache-dir` — cache location (default `.bitig/cache`)
 - `--spacy-model` — spaCy model to load (default: resolved from `--language`, see
   [Languages](../concepts/languages.md)); an explicit model is always loaded by spaCy, also for
-  Turkish
+  Turkish. A model that is not installed gives an error with the install command
 - `--exclude` — spaCy pipeline component to skip (repeatable)
 - `--language, -l` — corpus language code (default `en`)
 
@@ -82,7 +82,8 @@ bitig features corpus/ --metadata corpus/metadata.tsv --type mfw --n 500 [--outp
   `word_ngram`)
 - `--scale` — `none`, `zscore`, `l1` or `l2` (default `zscore` for `mfw` and the n-gram types,
   `none` for `function_word`); an error with `punctuation`, which writes raw counts
-- `--min-df`, `--lowercase` — `mfw` only
+- `--min-df`, `--lowercase` — `mfw` only. Without `--lowercase`, "The" and "the" are separate columns;
+  the method commands below always fold case
 - `--output, -o` — parquet path (default `features.parquet`)
 
 Other extractors (`lexical_diversity`, `readability`, POS and dependency features, embeddings)
@@ -99,7 +100,7 @@ only `reduce`, `cluster`, `consensus` and `classify` take `--seed` (default 42).
 | `bitig zeta <path>` | Craig's Zeta contrast between two groups | `-m` (required), `--group-by author`, `--variant {classic,eder}`, `--top-k 20`, `--group-a X --group-b Y` (both or neither; default: the two largest groups) |
 | `bitig reduce <path>` | Dimensionality reduction → parquet | `--method {pca,mds,tsne,umap}`, `--n-components 2`, `--mfw 500`, `--seed`, `-o reduce.parquet` |
 | `bitig cluster <path>` | Clustering → parquet + summary | `--method {hierarchical,kmeans,hdbscan}`, `--n-clusters 2`, `--linkage ward`, `--mfw 500`, `--seed`, `-o cluster.parquet` |
-| `bitig consensus <path>` | Bootstrap consensus tree → Newick | `--bands 100,200,300,400,500`, `--replicates 100`, `--subsample 0.8`, `--support-threshold 0.5`, `--seed`, `-o consensus.nwk` |
+| `bitig consensus <path>` | Bootstrap [consensus tree](../concepts/methods.md#bootstrapconsensus) → Newick, each document once | `--bands 100,200,300,400,500`, `--replicates 100`, `--subsample 0.8`, `--support-threshold 0.5`, `--seed`, `-o consensus.nwk` |
 | `bitig classify <path>` | sklearn classifier + stylometry-aware CV; prints accuracy and macro F1, then precision, recall, F1 and support per class | `-m` (required), `--estimator {logreg,svm_linear,svm_rbf,rf,hgbm}`, `--cv-kind {stratified,loao,leave_one_text_out}`, `--groups-by COL` (for `loao`), `--folds 5`, `--group-by author`, `--mfw 500`, `--seed` |
 | `bitig embed <path>` | Sentence-transformer embeddings → parquet (extra: `bitig[embeddings]`) | `--model`, `--pool` (no effect: the model's own pooling layer decides), `-o embeddings.parquet` |
 | `bitig bayesian <path>` | Wallace–Mosteller attribution | `-m` (required), `--group-by author`, `--test-filter role=test`, `--mfw 500`, `--prior-alpha 1.0` |

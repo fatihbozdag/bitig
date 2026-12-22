@@ -2,6 +2,8 @@
 # UPOS filter: ['ADP', 'AUX', 'CCONJ', 'DET', 'PART', 'PRON', 'SCONJ']
 # Source treebank(s): UD_Spanish-AnCora
 # Generated: 2026-04-19 by scripts/regenerate_function_words.py @ de0a50f
+# The contractions at the end were added by hand: the treebank splits them (del = de + el),
+# so counting its tokens never finds them.
 
 de
 el
@@ -203,3 +205,7 @@ u
 tanta
 debemos
 alguno
+
+# Contractions of preposition + article, added by hand
+al
+del

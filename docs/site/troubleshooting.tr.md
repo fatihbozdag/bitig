@@ -15,7 +15,7 @@ uv venv --python 3.11
 ## spaCy modeli bulunamadı
 
 ```
-OSError: [E050] Can't find model 'en_core_web_trf'.
+OSError: spaCy model 'en_core_web_trf' is not installed. Install it with: python -m spacy download en_core_web_trf (or name an installed spaCy model instead)
 ```
 
 bitig metni spaCy ile çözümler, ancak bir model **içermez**; bu nedenle kurulumdan sonra bir
@@ -27,8 +27,9 @@ python -m spacy download en_core_web_sm        # küçük işlem hattı (çok da
 ```
 
 Ardından `bitig ingest` komutuna `--spacy-model`, Python çıkarıcılarına ise `spacy_model=`
-geçirin (`bitig run` ayrıştırma yapmaz ve model gerektirmez). İngilizce dışındaki diller için uygun işlem hattını indirin
-(`de_dep_news_trf`, `es_dep_news_trf`, `fr_dep_news_trf`); Türkçe farklı biçimde ele alınır
+geçirin (`bitig run` ayrıştırma yapmaz ve model gerektirmez). Bu seçenek verilmezse ikisi de derlem
+dilinin varsayılan modelini yükler; bu nedenle diğer diller için uygun işlem hattını indirin
+(`de_dep_news_trf`, `es_dep_news_trf`, `fr_dep_news_trf`). Türkçe farklı biçimde ele alınır
 (aşağıya bakın).
 
 ## `*_trf` modelleri torch 2.16 ile hata veriyor
@@ -87,10 +88,11 @@ python -c "import stanza; stanza.download('tr')"
 Notlar:
 
 - Türkçe model kümesinin indirme boyutu yaklaşık 340 MB'dir; diskte yaklaşık 700 MB yer kaplar.
-- `bitig ingest --language tr` ve `SpacyPipeline(language="tr")`, `spacy_stanza` arka ucunu
-  kendiliğinden seçer. Sözcük türü (POS), bağımlılık ve cümle uzunluğu çıkarıcıları seçmez:
-  bunlar adı verilen bir spaCy modelini yükler ve Stanza'yı kullanamaz
+- `bitig ingest --language tr`, `SpacyPipeline(language="tr")` ve Türkçe bir derlemde sözcük türü
+  (POS), bağımlılık ve cümle uzunluğu çıkarıcıları `spacy_stanza` arka ucunu kendiliğinden seçer
   (bkz. [Diller](concepts/languages.md)).
+- Eksik bir model, örneğin ağ bağlantısı olmadığı için Stanza tarafından indirilemezse, yukarıdaki
+  indirme komutunu içeren bir hata verilir.
 
 ## PDF dışa aktarımı başarısız (WeasyPrint)
 

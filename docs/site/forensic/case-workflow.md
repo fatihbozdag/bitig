@@ -79,6 +79,15 @@ GUI's Method step or with `Case.set_param` in Python. There is no CLI command fo
 Either route regenerates `study.yaml` and records its hash. A `study.yaml` edited outside
 bitig is detected: runs and signing refuse it.
 
+New cases count words case-insensitively: `lowercase: true` is stored in the case and shown
+in `study.yaml`. The drawer of the recipes that count most-frequent words (`imposters_lr`,
+`delta_attribution`, `exploration`) has an *Ignore case* switch for it. A case made before
+bitig stored this setting has no `lowercase` in its `study.yaml` and keeps its behaviour:
+`mfw` features keep "The" and "the" apart, while General Impostors and Zeta ignore case
+anyway. Choosing a recipe again (`Case.change_recipe`, or *Save* after switching recipe)
+applies the new setting. Custom studies are stored as you write them; add `lowercase: true`
+to `mfw` and `word_ngram` features yourself.
+
 ## Walkthrough (CLI + Python)
 
 These commands were run as shown on bitig's development version. Nothing goes into
@@ -464,7 +473,8 @@ bitig case fork <id> <new-id> [--title T] [--examiner E] \
 
 A fork is a new, unsigned case. It copies:
 
-- the recipe and overrides;
+- the recipe and overrides, unchanged, so a fork of an older case counts words as its parent
+  does;
 - the control reference;
 - every registered evidence file, which is re-registered.
 
@@ -511,7 +521,9 @@ list (`/case`) and *New case*. A new case needs a title and an examiner. The fiv
   disabled under `--no-native`.
 - **Method**: choose a recipe tile, edit its parameters in the drawer, or open the
   *Custom* editor for `study.yaml`. A new recipe is applied when you press *Save* in the
-  drawer, which discards the current settings. *Cancel* changes nothing.
+  drawer, which discards the current settings. *Cancel* changes nothing. For a case without
+  a stored case setting, *Ignore case* shows the value in force, and *Save* does not store
+  it unless you change it.
 - **Run**: runs `perform_run` and lists the methods that succeeded or failed.
 - **Findings**: shows the latest run's results and figures. When several documents were
   questioned it lists the General Impostors score of each one. For Delta it lists the nearest

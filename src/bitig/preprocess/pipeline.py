@@ -11,7 +11,7 @@ from spacy.language import Language
 from spacy.tokens import Doc, DocBin
 
 from bitig.corpus import Corpus, Document
-from bitig.languages import get_language
+from bitig.languages import LANGUAGES, get_language
 from bitig.plumbing.logging import get_logger
 from bitig.preprocess.cache import DocBinCache, cache_key
 
@@ -86,15 +86,31 @@ class SpacyPipeline:
                     ) from e
                 _log.info("loading Stanza pipeline via spacy-stanza: lang=%s", self.model)
                 try:
-                    self._nlp = spacy_stanza.load_pipeline(self.model)
-                except FileNotFoundError as e:
+                    # Stanza otherwise fetches its model index on every load, so an
+                    # installed model would not load without a network.
+                    self._nlp = spacy_stanza.load_pipeline(
+                        self.model, download_method="reuse_resources"
+                    )
+                except OSError as e:
+                    # Stanza downloads a missing model itself; without a network that ends in
+                    # a requests error, which is an OSError too.
                     raise RuntimeError(
-                        f"Stanza model for language {self.model!r} not found. "
+                        f"Stanza model for language {self.model!r} not found or not downloadable. "
                         f"Run: python -c \"import stanza; stanza.download('{self.model}')\""
                     ) from e
             else:
                 _log.info("loading spaCy model: %s", self.model)
-                self._nlp = spacy.load(self.model, exclude=self.exclude)
+                try:
+                    self._nlp = spacy.load(self.model, exclude=self.exclude)
+                except OSError as e:
+                    # E050 is "model not found"; a broken install keeps spaCy's own message.
+                    if "[E050]" not in str(e):
+                        raise
+                    raise OSError(
+                        f"spaCy model {self.model!r} is not installed. "
+                        f"Install it with: python -m spacy download {self.model} "
+                        f"(or name an installed spaCy model instead)"
+                    ) from e
         return self._nlp
 
     @property
@@ -188,3 +204,43 @@ class SpacyPipeline:
         if len(final_docs) != len(parsed):
             raise RuntimeError("internal error: some documents were not parsed")
         return ParsedCorpus(corpus=corpus, docs=final_docs)
+
+
+def extractor_pipeline(
+    current: SpacyPipeline | None,
+    *,
+    language: str,
+    spacy_model: str | None,
+    cache_dir: Path | str,
+) -> SpacyPipeline:
+    """The pipeline a parsing feature extractor needs; ``current`` if it already fits.
+
+    Without ``spacy_model`` the language decides model and backend (Stanza for Turkish). An
+    explicit ``spacy_model`` is loaded by spaCy whatever the language, as ``bitig ingest
+    --spacy-model`` does, unless it names the language's own default.
+    """
+    spec = LANGUAGES.get(language.lower())
+    if spec is None and spacy_model is None:
+        raise ValueError(
+            f"no default model for language {language!r}; supported: {sorted(LANGUAGES)}. "
+            f"Pass spacy_model= with a spaCy model for this language."
+        )
+    if spec is not None and spacy_model in (None, spec.default_model):
+        model, backend = spec.default_model, spec.backend
+    else:
+        assert spacy_model is not None
+        model, backend = spacy_model, "spacy"
+    # Rebuild after set_params or for another language, so parses match the reported model.
+    if (
+        current is not None
+        and (current.model, current.backend) == (model, backend)
+        and current.cache.directory == Path(cache_dir)
+    ):
+        return current
+    return SpacyPipeline(
+        # An unregistered language has no spec to pass; the explicit model decides alone.
+        language=spec.code if spec is not None else "en",
+        model=model,
+        backend=backend,
+        cache_dir=cache_dir,
+    )

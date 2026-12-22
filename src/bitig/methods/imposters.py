@@ -9,18 +9,31 @@ aggregate score is the win fraction in [0, 1].
 Sampling the impostors per iteration (rather than always comparing against the
 whole author set) is the defining feature of *General* Impostors. The candidate
 must be nearer than every one of the ``m`` sampled impostors, so under no
-signal it wins with probability ``chance == 1/(1+m)`` when every author has the
-same number of training documents. With unequal numbers that does not hold: a
-centroid averaged over many documents is less noisy than one built from few, so
-the document counts alone move the win rate away from ``chance`` (with
-``burrows``, toward the author with more documents). ``fit_transform`` warns in
-that case and records the counts on the Result. The default
+signal it wins with probability ``chance == 1/(1+m)``. That needs equally noisy
+centroids: one averaged over many documents is less noisy than one built from
+few, and with ``burrows`` its author then wins more often whoever wrote the
+text. When authors have unequal numbers of training documents, each iteration
+therefore also draws the same number of documents for the candidate and every
+sampled impostor (the smallest number any of them has) and measures distances
+from the mean of the drawn documents, not of all training documents: that mean
+lies near the author with the most documents, which moves ``cosine`` (the only
+kernel that depends on the origin). ``fit_transform`` then
+warns and records the counts and the number drawn on the Result. The cost is
+power: one author with a single document reduces every iteration that includes
+them to one document per author. The default
 ``m = ceil(sqrt(pool))`` follows Kestemont et al. (2016) and bitig's
 ``forensic.verify.GeneralImpostors``; the earlier default of one impostor put
 chance at 0.5 and the 0.5 threshold exactly on it, so unrelated authors were
 "verified" about half the time (audit 2026-09-26 N-P1.10). ``chance`` is
 reported on the Result so the score is always read against it, and the
 ``verified`` threshold must lie above it (default: halfway from chance to 1).
+
+``chance`` is what unrelated texts score on average only. The
+iterations reuse the same few documents, so single scores vary widely around it:
+with equal document counts the default threshold still verified roughly 8-18 % of
+unrelated authors (measured with 4 impostor authors and 1500-word texts, on
+synthetic texts without author differences and on French, German and Spanish
+novels). ``verified`` is not a test at the 5 % level.
 
 This is the corpus-level variant (author centroids, its own MFW fit);
 :class:`bitig.forensic.verify.GeneralImpostors` is the document-level variant for
@@ -72,8 +85,7 @@ class GeneralImposters:
     impostor_n : int, optional
         Impostors sampled per iteration from the pool (capped at the pool
         size). Default ``ceil(sqrt(pool))``. The candidate must be nearer than
-        all of them, so ``chance == 1/(1+impostor_n)`` (reported on the Result;
-        holds for equal numbers of training documents per author).
+        all of them, so ``chance == 1/(1+impostor_n)`` (reported on the Result).
     base_delta : str
         Distance kernel; one of `burrows`, `cosine`, `argamon_linear`,
         `quadratic`, `eder`, `eder_simple`.
@@ -85,10 +97,13 @@ class GeneralImposters:
         Decision cutoff; targets whose score >= threshold are reported as
         verified. Must exceed ``chance`` (``ValueError`` otherwise); default is
         halfway between chance and 1. The score is uncalibrated, so the flag is
-        a screening aid, not an evidential conclusion. Stored on Result.values
-        so downstream code can re-decide.
+        a screening aid, not an evidential conclusion: even with equal document
+        counts the default verifies roughly 8-18 % of unrelated authors (see
+        the module docstring). Stored on Result.values so downstream code can
+        re-decide.
     seed : int
-        Seed for the per-iteration feature subsample.
+        Seed for the per-iteration draws of features, impostors and (with
+        unequal document counts) training documents.
     """
 
     def __init__(
@@ -162,15 +177,15 @@ class GeneralImposters:
                 "general_imposters needs at least 2 distinct authors in the training corpus"
             )
 
-        # `chance` and the default threshold assume equally noisy centroids, which
-        # needs the same number of training documents for every author.
         n_docs_per_author = dict(sorted(Counter(str(a) for a in y_train.tolist()).items()))
         unbalanced = len(set(n_docs_per_author.values())) > 1
         if unbalanced:
             warnings.warn(
                 "general_imposters: authors have different numbers of training documents "
-                f"({n_docs_per_author}); the score then depends on these counts and `chance` "
-                "is not the no-signal win rate",
+                f"({n_docs_per_author}); each iteration draws the same number for the candidate "
+                "and every sampled impostor (the smallest number any of them has), so that the "
+                "counts do not decide the score; the documents left out reduce the power to "
+                "recognise the true author",
                 UserWarning,
                 stacklevel=2,
             )
@@ -202,6 +217,10 @@ class GeneralImposters:
                 "accept unrelated authors"
             )
 
+        labels = np.array([str(a) for a in y_train.tolist()])
+        rows_of = {a: np.flatnonzero(labels == a) for a in authors}
+        drawn: set[int] = set()
+
         rows: list[dict[str, object]] = []
         for doc, tgt in zip(target_docs, target_vectors, strict=True):
             wins = 0
@@ -215,12 +234,32 @@ class GeneralImposters:
                 # frequency order.
                 cols = np.sort(rng.choice(n_features, size=k, replace=False))
                 sampled = rng.choice(np.asarray(impostors, dtype=object), size=m, replace=False)
-                keep = {self.candidate, *(str(a) for a in sampled)}
-                mask = np.array([str(a) in keep for a in y_train])
+                # The same number of documents per author, so that every centroid
+                # is equally noisy and `chance` holds. No random number is used
+                # for an author whose documents are all needed: scores for equal
+                # counts do not depend on this step.
+                kept = [rows_of[a] for a in sorted({self.candidate, *(str(a) for a in sampled)})]
+                n_drawn = min(len(r) for r in kept)
+                drawn.add(n_drawn)
+                idx = np.sort(
+                    np.concatenate(
+                        [
+                            r if len(r) == n_drawn else rng.choice(r, size=n_drawn, replace=False)
+                            for r in kept
+                        ]
+                    )
+                )
+                x_drawn, x_target = x_train[idx][:, cols], tgt[cols]
+                if unbalanced:
+                    # The z-score origin is the mean of all training documents, so it lies
+                    # near the author with the most of them; `cosine` is measured from the
+                    # origin, and that author's centroid would be close to noise.
+                    centre = x_drawn.mean(axis=0)
+                    x_drawn, x_target = x_drawn - centre, x_target - centre
                 clf = delta_cls()
-                clf.fit(x_train[mask][:, cols], y_train[mask])
+                clf.fit(x_drawn, y_train[idx])
                 # decision_function returns -distance; argmax => nearest centroid.
-                neg_dists = clf.decision_function(tgt[cols].reshape(1, -1))[0]
+                neg_dists = clf.decision_function(x_target.reshape(1, -1))[0]
                 if str(clf.classes_[int(np.argmax(neg_dists))]) == self.candidate:
                     wins += 1
             score = wins / self.n_iter
@@ -261,7 +300,16 @@ class GeneralImposters:
                 "chance": float(chance),
                 "impostors_per_iter": int(m),
                 "scores": {row["target_id"]: row["score"] for row in rows},
-                **({"training_documents_per_author": n_docs_per_author} if unbalanced else {}),
+                **(
+                    {
+                        "training_documents_per_author": n_docs_per_author,
+                        # A range, because the smallest count depends on the impostors
+                        # an iteration sampled.
+                        "documents_drawn_per_author": {"min": min(drawn), "max": max(drawn)},
+                    }
+                    if unbalanced
+                    else {}
+                ),
             },
             tables=[table],
         )

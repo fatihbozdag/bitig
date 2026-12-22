@@ -35,7 +35,8 @@ The spaCy model is only needed for `bitig ingest` and the parse-based features i
 API; `bitig run` works on raw text. The torch pin is for the `*_trf` models only: they use
 curated-transformers 0.1.x, which needs `torch.jit.script`, removed in torch 2.16. The small
 model `en_core_web_sm` needs no torch; select it with `bitig ingest --spacy-model` or
-`spacy_model=` in Python.
+`spacy_model=` in Python. Without these, the default model of the corpus language is loaded (see
+[Languages](concepts/languages.md)).
 
 English readability needs the CMU pronouncing dictionary, which bitig never downloads on its
 own. Install it once with `python -m nltk.downloader cmudict`; without it the readability
@@ -55,8 +56,8 @@ bitig report results/demo --output results/demo/report.html
 ```
 
 `bitig init` creates `corpus/`, `results/`, `reports/`, `.bitig/cache/`, a `.gitignore`, a
-short `README.md` and a `study.yaml` that runs Burrows Delta on the 1000 most frequent words,
-grouped by the `author` metadata column. It does not create `metadata.tsv`; Delta needs one
+short `README.md` and a `study.yaml` that runs Burrows Delta on the 1000 most frequent words
+(ignoring case), grouped by the `author` metadata column. It does not create `metadata.tsv`; Delta needs one
 with an `author` column. `bitig info` prints the bitig, Python, platform and spaCy versions
 and, inside a project, the language set in `study.yaml`. Add more methods to `study.yaml`
 using the [schema reference](reference/config.md).

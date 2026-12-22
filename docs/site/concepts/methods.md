@@ -224,16 +224,30 @@ confidence). Requires `bitig[cluster]`.
 `BootstrapConsensus(mfw_bands=[100, 200, 300], replicates=100)` (`mfw_bands` is required;
 `replicates` defaults to 100). It takes a `Corpus` and fits its own MFW features.
 
-*Use when:* you want robustness evidence for a dendrogram — repeatedly resample the
-MFW feature set and see which clades survive.
+*Use when:* you want robustness evidence for a dendrogram — build it again with different
+numbers of MFW and different subsets of the documents, and see which clades survive.
 *Don't use when:* you need one quick visualisation; bootstrap runs many feature-extraction +
 clustering cycles.
 *Expect:* a Newick consensus tree with clade-support values. Each replicate also
 subsamples documents (`subsample`, default 0.8), so a clade's support is the fraction of
-trees **containing all of its members** in which it appears as a clade. Clades with
-support strictly above `support_threshold` (default 0.5, majority rule) form the tree.
+trees **containing all of its members** in which it appears as a clade.
 Each tree uses z-scored MFW and Ward linkage on Euclidean distances. Document names with
 spaces, commas, parentheses or similar characters are quoted in the Newick string.
+
+The consensus tree is built from the clades with support strictly above `support_threshold`
+(default 0.5) that could have appeared in at least a tenth of the trees, and in at least two. They
+are taken in descending support, and a clade that contradicts one
+already taken is skipped. Every document is therefore a leaf exactly once, and documents that no
+clade resolves share a polytomy. `values["consensus_clades"]` lists the accepted clades with their
+members, support and number of eligible trees; `values["support"]` holds the support of every
+clade seen, including those left out.
+
+With document subsampling, a large clade fits into few subsamples, so the tree mostly shows small
+groups: at most 3 to 5 papers for the 71 Federalist papers of known authorship (bands 100 to 500,
+20 replicates, four seeds). With `subsample=1.0` only the MFW bands vary, and the replicates within
+a band are identical.
+Below a `subsample` of about 0.35 even pairs of documents rarely share enough trees; if no clade meets
+the minimum, the tree is unresolved and bitig warns.
 
 Eder (2017) bootstraps across MFW bands; bitig additionally subsamples documents, which
 Eder's method does not.

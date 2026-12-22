@@ -4,15 +4,22 @@ Iterate MFW bands x replicates -> z-scored MFW -> Ward linkage (Euclidean distan
 extract clades. Each replicate subsamples documents, so a tree only shows the clades of the
 documents it contains. A clade's support is therefore the fraction of trees **containing all of its
 members** in which it appears as a clade (audit 2026-09-26 P2: dividing by every tree,
-and counting the whole-subsample root as a clade, misstated support). Clades with support
-strictly greater than ``support_threshold`` (majority rule: > 0.5) form the consensus,
-emitted as Newick.
+and counting the whole-subsample root as a clade, misstated support).
+
+Because every clade has its own denominator, two clades above 0.5 can contradict each other:
+majority rule alone does not give a tree. The consensus is therefore greedy. Clades with support
+strictly greater than ``support_threshold`` (default 0.5) that could have appeared in at least a
+tenth of the trees (and in at least two) are taken in descending support, and a clade is kept only
+if it is nested in, contains, or is disjoint from every clade kept before it. What remains
+unresolved is a polytomy. The tree is emitted as Newick and as ``values["consensus_clades"]``.
 """
 
 from __future__ import annotations
 
 import re
-from collections import Counter, defaultdict
+import warnings
+from collections import Counter
+from collections.abc import Iterable, Mapping
 from typing import Any
 
 import numpy as np
@@ -87,11 +94,30 @@ class BootstrapConsensus:
             raise ValueError("Consensus: no valid dendrograms produced (all bands culled out?)")
 
         support: dict[frozenset[str], float] = {}
+        eligible_trees: dict[frozenset[str], int] = {}
         for members, count in clade_counts.items():
             eligible = sum(1 for leaves in tree_leaf_sets if members <= leaves)
+            eligible_trees[members] = eligible
             support[members] = count / eligible
-        majority = {clade: s for clade, s in support.items() if s > self.support_threshold}
-        newick = _build_newick(doc_ids, majority)
+        # A large clade fits into few subsamples, and one that fits into a single tree has
+        # support 1.0 by construction; without this floor such clades would be taken first.
+        min_eligible = max(2, -(-total_dendrograms // 10))
+        majority = {
+            clade: s
+            for clade, s in support.items()
+            if s > self.support_threshold and eligible_trees[clade] >= min_eligible
+        }
+        if not majority and any(s > self.support_threshold for s in support.values()):
+            warnings.warn(
+                "bootstrap_consensus: no clade above support_threshold could have appeared in "
+                f"at least {min_eligible} of the {total_dendrograms} trees, so the tree is "
+                f"unresolved; raise subsample (now {self.subsample:g}) or, if only a few trees "
+                "were built, replicates",
+                UserWarning,
+                stacklevel=2,
+            )
+        accepted = select_compatible_clades(majority, eligible_trees)
+        newick = _build_newick(doc_ids, accepted)
 
         return Result(
             method_name="bootstrap_consensus",
@@ -105,6 +131,11 @@ class BootstrapConsensus:
             values={
                 "newick": newick,
                 "support": {",".join(sorted(c)): s for c, s in support.items()},
+                # The clades of the tree above, in the order they were accepted.
+                "consensus_clades": [
+                    {"members": sorted(c), "support": s, "eligible_trees": eligible_trees[c]}
+                    for c, s in accepted.items()
+                ],
                 "total_dendrograms": total_dendrograms,
                 "document_ids": doc_ids,
             },
@@ -160,46 +191,58 @@ def _newick_label(label: str) -> str:
     return label
 
 
+def select_compatible_clades(
+    support: Mapping[frozenset[str], float],
+    eligible_trees: Mapping[frozenset[str], int] | None = None,
+) -> dict[frozenset[str], float]:
+    """Take clades in descending support, skipping any that contradicts one already taken.
+
+    Ties go to the clade backed by more eligible trees, then to the larger one, then to the
+    first in name order, so the selection does not depend on the order of the input.
+    """
+    eligible = eligible_trees or {}
+    accepted: dict[frozenset[str], float] = {}
+    for clade in sorted(
+        support, key=lambda c: (-support[c], -eligible.get(c, 0), -len(c), sorted(c))
+    ):
+        if all(clade <= c or c <= clade or clade.isdisjoint(c) for c in accepted):
+            accepted[clade] = support[clade]
+    return accepted
+
+
+def nest_clades(
+    clades: Iterable[frozenset[str]],
+) -> dict[frozenset[str] | None, list[frozenset[str]]]:
+    """Map each clade to the clades directly below it; ``None`` holds those below the root.
+
+    The clades must be mutually compatible (see `select_compatible_clades`). Children are listed
+    largest first, then by name.
+    """
+    ordered = sorted(clades, key=lambda c: (-len(c), sorted(c)))
+    children: dict[frozenset[str] | None, list[frozenset[str]]] = {None: []}
+    for i, clade in enumerate(ordered):
+        # Clades that contain a given clade are nested in each other, so the last one
+        # in size order is the smallest and hence the parent.
+        parent = next((c for c in reversed(ordered[:i]) if clade < c), None)
+        children[parent].append(clade)
+        children[clade] = []
+    return children
+
+
 def _build_newick(leaves: list[str], clades_with_support: dict[frozenset[str], float]) -> str:
     """Build a Newick string where internal branches are annotated with support values.
 
-    Algorithm: compatibility via greedy nesting. Sort clades by size (largest first) so parents
-    encapsulate children. A minority-supported set of "missing" internal relationships becomes
-    a flat polytomy at the root.
+    The clades must be mutually compatible, otherwise a leaf would be written more than once.
+    Leaves outside every clade, and clades without a resolved common parent, form a polytomy.
     """
-    ordered = sorted(clades_with_support.items(), key=lambda kv: (-len(kv[0]), sorted(kv[0])))
-    clade_children: dict[frozenset[str], list[frozenset[str]]] = defaultdict(list)
+    children = nest_clades(clades_with_support)
 
-    # Build containment tree: each clade's direct children are the largest sub-clades it contains
-    # that haven't been parented elsewhere.
-    remaining_leaves = set(leaves)
-    clade_list = [c for c, _ in ordered]
-    for c in clade_list:
-        clade_children[c] = []
-    placed: set[frozenset[str]] = set()
-    for parent in clade_list:
-        for child in clade_list:
-            if child is parent or child in placed:
-                continue
-            if child < parent and not any(
-                child < other < parent for other in clade_list if other != parent and other != child
-            ):
-                clade_children[parent].append(child)
-                placed.add(child)
+    def render(clade: frozenset[str] | None) -> str:
+        members = frozenset(leaves) if clade is None else clade
+        nested = children[clade]
+        parts = [render(c) for c in nested]
+        parts += [_newick_label(leaf) for leaf in sorted(members.difference(*nested))]
+        label = "" if clade is None else f"{clades_with_support[clade]:.2f}"
+        return "(" + ",".join(parts) + ")" + label
 
-    def render(clade: frozenset[str]) -> str:
-        child_clades = clade_children.get(clade, [])
-        child_leaves = clade - frozenset().union(*child_clades) if child_clades else clade
-        parts = [render(c) for c in child_clades]
-        parts += [_newick_label(leaf) for leaf in sorted(child_leaves)]
-        return "(" + ",".join(parts) + f"){clades_with_support[clade]:.2f}"
-
-    top = [c for c in clade_list if c not in placed]
-    if not top:
-        # All leaves flat at root.
-        return "(" + ",".join(_newick_label(leaf) for leaf in sorted(remaining_leaves)) + ");"
-
-    covered = frozenset().union(*top)
-    stray = remaining_leaves - covered
-    rendered_tops = [render(c) for c in top] + [_newick_label(leaf) for leaf in sorted(stray)]
-    return "(" + ",".join(rendered_tops) + ");"
+    return render(None) + ";"

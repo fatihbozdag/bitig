@@ -272,6 +272,10 @@ aktarılır.
 
 ::: bitig.viz.mpl.plot_zeta
 
+`plot_bootstrap_consensus_tree`, `bitig` üst düzeyinden değil, `bitig.viz` modülünden içe aktarılır.
+
+::: bitig.viz.mpl.plot_bootstrap_consensus_tree
+
 ::: bitig.viz.style.apply_publication_style
 
 ::: bitig.viz.style.figure_size

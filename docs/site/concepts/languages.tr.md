@@ -47,7 +47,9 @@ bitig init mystudy --language tr
 bitig ingest corpus/ --language tr --metadata corpus/metadata.tsv
 ```
 
-`bitig ingest`, her zaman spaCy ile yüklenen `--spacy-model` verilmedikçe, dilin yukarıdaki tabloda yer alan varsayılan modelini ve arka ucunu yükler. Ayrıştırma yapan Python çıkarıcıları (`PosNgramExtractor`, `DependencyBigramExtractor`, `SentenceLengthExtractor`) derlemin dilini izlemez: `spacy_model=` ile başka bir spaCy modeli verilmedikçe `en_core_web_trf` modelini yükler.
+`bitig ingest`, her zaman spaCy ile yüklenen `--spacy-model` verilmedikçe, dilin yukarıdaki tabloda yer alan varsayılan modelini ve arka ucunu yükler. Ayrıştırma yapan Python çıkarıcıları (`PosNgramExtractor`, `DependencyBigramExtractor`, `SentenceLengthExtractor`) derlem dilinin varsayılan modelini ve arka ucunu yükler. `language=` bu dilin yerine geçer, `spacy_model=` ise başka bir spaCy modelini belirtir. Tabloda bulunmayan bir dil için `spacy_model=` gerekir. Düz bir belge listesi dil bilgisi taşımaz ve `language=` verilmedikçe İngilizce olarak ayrıştırılır.
+
+Varsayılan model kurulu değilse, kurulum komutunu belirten bir hata verilir.
 
 Geçerli dizinde bir `study.yaml` bulunduğunda `bitig info`, yapılandırılmış dili yazdırır; böylece etkin işlem hattını tek bakışta doğrulayabilirsiniz.
 
@@ -60,11 +62,11 @@ uv pip install 'bitig[turkish]'
 python -c "import stanza; stanza.download('tr')"
 ```
 
-Stanza Türkçe modelinin indirme boyutu yaklaşık 340 MB'dir; diskte yaklaşık 700 MB yer kaplar. Bundan sonra Stanza'yı iki yol kullanır: ayrıştırmaları önbelleğe alan `bitig ingest --language tr` ve Python'da ayrıştırmaları döndüren `SpacyPipeline(language="tr")`. Sözcük türü (POS), bağımlılık ve cümle uzunluğu çıkarıcıları Stanza'yı kullanamaz; bu nedenle yerel bir spaCy modeli olmadan Türkçe için kullanılamazlar.
+Stanza Türkçe modelinin indirme boyutu yaklaşık 340 MB'dir; diskte yaklaşık 700 MB yer kaplar. Bundan sonra şu yollar Stanza'yı kendiliğinden kullanır: ayrıştırmaları önbelleğe alan `bitig ingest --language tr`, Python'da ayrıştırmaları döndüren `SpacyPipeline(language="tr")` ve dili `tr` olan bir derlemde sözcük türü (POS), bağımlılık ve cümle uzunluğu çıkarıcıları.
 
 ## İşlev sözcükleri
 
-Dil başına işlev sözcüğü listeleri `src/bitig/resources/languages/<code>/function_words.txt` konumunda yer alır. İngilizce dışındaki listeler, Universal Dependencies kapalı sınıf belirteçlerinden (ADP / CCONJ / DET / PRON / SCONJ / PART / AUX) türetilmiş ve en sık görülen biçimlere indirgenerek elde edilmiştir. Bir listeyi yeniden oluşturmak için önce UD ağaç bankasını (treebank) indirin, sonra şunu çalıştırın:
+Dil başına işlev sözcüğü listeleri `src/bitig/resources/languages/<code>/function_words.txt` konumunda yer alır. İngilizce dışındaki listeler, Universal Dependencies kapalı sınıf belirteçlerinden (ADP / CCONJ / DET / PRON / SCONJ / PART / AUX) türetilmiş, en sık görülen biçimlere indirgenmiş ve ardından elle düzenlenmiştir; neyin değiştirildiği her dosyanın başlığında yazar. Başlıca ekleme, ağaç bankalarının parçalarına ayırdığı kaynaşmış biçimlerdir: Almanca *im*, İspanyolca *del*, Fransızca *au* gibi. Listeler 199 (tr), 205 (de), 202 (es) ve 193 (fr) sözcük içerir. Bir listeyi yeniden oluşturmak için önce UD ağaç bankasını (treebank) indirin, sonra betiği çalıştırın. Betik dosyanın üzerine yazar; elle yapılan düzenlemeler kaybolur:
 
 ```bash
 python scripts/regenerate_function_words.py --lang tr \
@@ -87,6 +89,15 @@ Almanca ve Fransızca heceler, *Abend* ya da *école* gibi sözcükleri eksik sa
 noktalarına göre değil, ünlü çekirdeklerine göre sayılır (`bitig.languages._syllables`).
 İngilizce indeksler `textstat` kütüphanesinden gelir ve bitig'in kendiliğinden hiçbir zaman
 indirmediği NLTK cmudict sözlüğünü gerektirir (`python -m nltk.downloader cmudict`).
+
+İspanyolca heceler yazım kurallarına göre sayılır: ayrı heceye düşen yan yana ünlüler (hiatus)
+ayrı sayılır (*día*, *país*, *leer* iki hecelidir), *que, qui, gue, gui* içindeki *u* okunmaz, *y*
+ise ardından ünlü gelmedikçe ünlü sayılır. *h* ünlüleri her zaman ayırır; bu nedenle *prohibir* iki
+yerine üç hece sayılır. Türkçede *â*, *î* ve *û* dahil her ünlü bir hecedir (*hâlâ* iki hecelidir).
+
+Bezirci-Yılmaz, 3, 4, 5 ve 6 ya da daha çok heceli sözcüklerin **cümle başına** ortalama sayısını
+kullanır. Yazarları puanı okul sınıfı olarak yorumlar: yüksek puan daha zor metin demektir;
+makaledeki ortalama metnin puanı yaklaşık 9'dur.
 
 Bir çalışma `type: readability` bildirdiğinde, çıkarıcı `indices` bağımsız değişkeni başka
 indeksler belirtmedikçe dilin varsayılan indekslerini (`LanguageSpec.readability_indices`)

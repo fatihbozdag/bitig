@@ -85,8 +85,9 @@ Dokümantasyon İngilizce ve Türkçedir (`/tr/`).
 ## Durum
 
 PyPI'daki son sürüm **0.3.2**'dir (`pip install bitig`). Bu sürümdeki değişikliklerin bir
-kısmı, 0.3.1'e göre sonuçları ya da davranışı değiştirir (vaka mühürleri, General Impostors
-varsayılanları, kalibrasyon, PAN ölçütleri, öznitelik ölçekleme);
+kısmı, 0.3.1'e göre sonuçları ya da davranışı değiştirir (vaka mühürleri, General Impostors,
+kalibrasyon, PAN ölçütleri, öznitelik ölçekleme, konsensüs ağaçları, İngilizce dışı sözcük listeleri
+ve okunabilirlik);
 [`CHANGELOG.md`](https://github.com/fatihbozdag/bitig/blob/main/CHANGELOG.md) bunları
 **[results]** ve **[breaking]** etiketleriyle listeler.
 

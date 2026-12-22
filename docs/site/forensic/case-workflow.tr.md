@@ -87,6 +87,16 @@ Bunlar için bir CLI komutu yoktur. İki yol da `study.yaml` dosyasını yeniden
 özet değerini kaydeder. bitig dışında düzenlenmiş bir `study.yaml` fark edilir;
 çalıştırma ve imzalama onu reddeder.
 
+Yeni vakalar sözcükleri büyük/küçük harf ayırmadan sayar: `lowercase: true` vakada saklanır
+ve `study.yaml` içinde görünür. En sık sözcükleri sayan reçetelerin (`imposters_lr`,
+`delta_attribution`, `exploration`) çekmecesinde bunun için bir *Ignore case* anahtarı
+vardır. bitig bu ayarı saklamaya başlamadan önce oluşturulmuş bir vakanın `study.yaml`
+dosyasında `lowercase` yoktur ve vaka davranışını korur: `mfw` öznitelikleri "The" ile
+"the" sözcüklerini ayrı sayar, General Impostors ve Zeta ise harf farkını zaten yok sayar.
+Bir reçeteyi yeniden seçmek (`Case.change_recipe` ya da reçete değiştirdikten sonra *Save*)
+yeni ayarı uygular. Özel (custom) çalışmalar yazdığınız gibi saklanır; `mfw` ve
+`word_ngram` özniteliklerine `lowercase: true` satırını kendiniz ekleyin.
+
 ## Adım adım örnek (CLI + Python)
 
 Bu komutlar bitig'in geliştirme sürümünde gösterildiği gibi çalıştırıldı. Her komut
@@ -484,7 +494,8 @@ bitig case fork <id> <yeni-id> [--title T] [--examiner E] \
 
 Çatal (fork) yeni ve imzasız bir vakadır. Şunları kopyalar:
 
-- reçete ve overrides;
+- reçete ve overrides, değiştirilmeden; böylece eski bir vakanın çatalı sözcükleri üst vakası
+  gibi sayar;
 - control referansı;
 - yeniden kaydedilen her kayıtlı delil dosyası.
 
@@ -535,7 +546,8 @@ inceleyen kişi gerekir. Beş adım şunlardır:
 - **Method**: bir reçete kutucuğu seçin, parametrelerini çekmecede düzenleyin ya da
   `study.yaml` için *Custom* düzenleyicisini açın. Yeni bir reçete, çekmecede *Save*
   düğmesine bastığınızda uygulanır ve geçerli ayarları siler. *Cancel* hiçbir şeyi
-  değiştirmez.
+  değiştirmez. Harf ayarı saklanmamış bir vakada *Ignore case* geçerli olan değeri gösterir;
+  siz değiştirmedikçe *Save* onu vakaya yazmaz.
 - **Run**: `perform_run` çalıştırır ve başarılı ya da başarısız olan yöntemleri listeler.
 - **Findings**: en son çalıştırmanın sonuçlarını ve şekillerini gösterir. Birden çok belge
   sorgulandıysa her birinin General Impostors puanını listeler. Delta için yazar etiketi

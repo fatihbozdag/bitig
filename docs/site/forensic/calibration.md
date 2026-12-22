@@ -55,7 +55,7 @@ log_lrs = scorer.predict_log_lr(test_scores, base=10.0)
 
 | Method | When |
 |---|---|
-| `"platt"` | Small calibration sets (< 100 / class; ≥ 2 / class enforced). Parametric; assumes sigmoidal mapping. Robust. |
+| `"platt"` | Small calibration sets (< 100 / class; ≥ 2 / class enforced). Parametric; assumes sigmoidal mapping. |
 | `"isotonic"` | Larger calibration sets (≥ 100 / class advisable; ≥ 20 / class enforced). Non-parametric; flexible. |
 
 Platt is strictly monotone, so it preserves rank order and AUC. Isotonic is only
@@ -69,7 +69,14 @@ trials.
 *Don't use when:* your score-to-probability relationship is non-monotonic or sharply
 bent — Platt's sigmoid will underfit.
 *Expect:* a scalar-parameter sigmoid fit; `predict_proba` outputs calibrated
-probabilities via `1 / (1 + exp(a*score + b))`.
+probabilities via `1 / (1 + exp(a*z + b))`, where `z` is the standardised score.
+
+Scores are standardised with the mean and standard deviation of the calibration set, so
+the LRs do not depend on the units of the score (0–1 or 0–100). The fit has no penalty.
+In its place it uses Platt's smoothed targets, `(n₁ + 1) / (n₁ + 2)` for the `n₁` target
+trials and `1 / (n₀ + 2)` for the `n₀` non-target trials instead of 1 and 0. These keep
+the fit finite when the scores separate the classes perfectly. Scores that carry no
+information (all equal) give LR = 1.
 
 ### Isotonic calibration
 
@@ -79,12 +86,18 @@ labelled trials (≥ 100 per class advisable) to fit a non-parametric curve.
 *Expect:* a piecewise-constant calibration function; `predict_proba` outputs the
 monotone non-decreasing step function.
 
-Safeguards: one pseudo-trial per class is added at the opposite extreme, so the
-calibrated probability never reaches exactly 0 or 1, and `|log₁₀ LR|` is capped at
-`log₁₀(n)` for a calibration set of `n` trials (`scorer.log_lr_cap_`); `predict_log_lr`
-warns when an output hits the cap. Without these, a small separable calibration set
-produced log₁₀ LR = ±12 ("extremely strong support"). Expect isotonic LRs to be
-conservative at the extremes.
+One pseudo-trial per class is added at the opposite extreme, so the calibrated
+probability never reaches exactly 0 or 1. Expect isotonic LRs to be conservative at the
+extremes.
+
+### Cap on the LR
+
+For both methods `predict_log_lr` caps `|log₁₀ LR|` at `log₁₀(n)` for a calibration set of
+`n` trials (`scorer.log_lr_cap_`, set by `fit`) and gives a `UserWarning` when an output
+reaches the cap: 48 trials allow at most log₁₀ LR = ±1.68. To report stronger evidence you
+need more calibration trials. `n` counts the trials of both classes together, so a set with
+very few trials of one class can still allow a high LR; keep the classes roughly balanced.
+The posteriors from `predict_proba` are not capped.
 
 ## Log-LR conversion
 
@@ -103,8 +116,9 @@ log_lrs = log_lr_from_probs_with_priors(probs, prior_target=0.3)  # non-flat
 ```
 
 `CalibratedScorer.predict_log_lr` does this for you: `fit` records the calibration set's
-share of target trials (`scorer.prior_target_`) and the LR divides out its prior odds, so
-it does not depend on how many trials of each class you calibrated on. Call the two
+share of target trials (`scorer.prior_target_`, with Platt's smoothed targets or the
+isotonic pseudo-trials counted in) and the LR divides out its prior odds, so the class
+balance of the calibration set does not shift it. Call the two
 functions above directly only when you have posteriors from elsewhere.
 
 ## Verbal scale

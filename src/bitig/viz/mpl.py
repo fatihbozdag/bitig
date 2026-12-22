@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import textwrap
 import warnings
+from collections.abc import Mapping, Sequence
+from typing import Any
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -11,10 +13,9 @@ import pandas as pd
 import seaborn as sns
 from matplotlib.figure import Figure
 from scipy.cluster.hierarchy import dendrogram as scipy_dendrogram
-from scipy.cluster.hierarchy import linkage as scipy_linkage
-from scipy.spatial.distance import squareform
 from sklearn.metrics import confusion_matrix
 
+from bitig.methods.consensus import nest_clades, select_compatible_clades
 from bitig.viz.style import figure_size
 
 
@@ -153,80 +154,140 @@ def _clade_members(clade: str, leaves: set[str]) -> list[str] | None:
     return readings[0][0] if len(readings[0]) == 1 else None
 
 
-def plot_bootstrap_consensus_tree(
-    support: dict[str, float],
-    leaves: list[str],
-    *,
-    title: str = "Bootstrap consensus tree",
-    min_support_annotate: float = 0.5,
-) -> Figure:
-    """Render a bootstrap consensus tree from a clade-support map.
-
-    `support` maps a comma-joined sorted leaf-id frozenset (the same key shape
-    BootstrapConsensus emits) to its support fraction in [0, 1]. We construct
-    a pairwise distance matrix where d(i,j) = 1 - max{support(c) | i,j ∈ c},
-    run average-linkage clustering on that, and draw the dendrogram. Internal
-    nodes whose support exceeds `min_support_annotate` are labelled with the
-    rounded support percentage.
-
-    The y-axis "1 - clade support" reads cleanly: short branches = strong
-    consensus across the bootstrap MFW bands.
-    """
-    n = len(leaves)
-    if n < 2:
-        raise ValueError("plot_bootstrap_consensus_tree needs at least 2 leaves")
-    idx = {leaf: i for i, leaf in enumerate(leaves)}
-
-    # Pairwise consensus distance: 1 - max support of any clade containing both.
-    D = np.ones((n, n), dtype=float)  # noqa: N806
-    np.fill_diagonal(D, 0.0)
+def _clades_from_support(
+    support: dict[str, float], leaves: list[str]
+) -> dict[frozenset[str], float]:
+    """Read a support map whose keys are comma-joined leaf ids; unknown ids are ignored."""
+    known = set(leaves)
     commas_in_ids = any("," in leaf for leaf in leaves)
+    clades: dict[frozenset[str], float] = {}
     unreadable = 0
     for clade_str, freq in support.items():
         if commas_in_ids:
-            parsed = _clade_members(clade_str, set(leaves))
+            parsed = _clade_members(clade_str, known)
             if parsed is None:
                 unreadable += 1
                 continue
-            members = parsed
+            members = frozenset(parsed)
         else:
-            members = [m.strip() for m in clade_str.split(",")]
-        ids = [idx[m] for m in members if m in idx]
-        for i in ids:
-            for j in ids:
-                if i != j:
-                    D[i, j] = min(D[i, j], 1.0 - float(freq))
+            members = frozenset(m.strip() for m in clade_str.split(",")) & known
+        if len(members) >= 2:
+            clades[members] = float(freq)
 
     if unreadable:
         warnings.warn(
             f"{unreadable} of {len(support)} clades are missing from the consensus plot: "
             "document ids contain commas, so their support keys cannot be split reliably",
             UserWarning,
-            stacklevel=2,
+            stacklevel=3,
         )
+    return clades
 
-    Z = scipy_linkage(squareform(D, checks=False), method="average")  # noqa: N806
 
-    fig, ax = plt.subplots(figsize=figure_size("one_and_half"))
-    ddata = scipy_dendrogram(Z, labels=leaves, ax=ax, leaf_rotation=90)
+def plot_bootstrap_consensus_tree(
+    support: dict[str, float],
+    leaves: list[str],
+    *,
+    clades: Sequence[Mapping[str, Any]] | None = None,
+    title: str = "Bootstrap consensus tree",
+    min_support_annotate: float = 0.0,
+) -> Figure:
+    """Draw a bootstrap consensus tree, each clade labelled with its own support.
 
-    # Annotate internal nodes with support % (≈ 1 - height) when meaningful.
-    for x_coords, y_coords in zip(ddata["icoord"], ddata["dcoord"], strict=False):
-        height = y_coords[1]  # top of the U-shape
-        support_frac = max(0.0, 1.0 - height)
-        if support_frac >= min_support_annotate:
-            x_mid = 0.5 * (x_coords[1] + x_coords[2])
+    Pass the `consensus_clades` value of a BootstrapConsensus result as `clades`: the figure then
+    shows the same tree as the result's Newick string. Each entry needs `members` (leaf ids) and
+    `support` (a fraction in [0, 1]); clades that contradict each other raise ValueError.
+
+    Results written before `consensus_clades` existed only have `support`, which maps
+    comma-joined leaf ids to support. Without `clades`, the tree is built from the entries above
+    0.5, taken in descending support while they fit together. How many trees stand behind an
+    entry is not known then, so a clade seen in a single tree can be drawn with 100%; a
+    UserWarning and the figure say so.
+
+    Groups that no clade resolves share one vertical line (a polytomy). The tree has no
+    distance scale: horizontal positions show nesting only. Labels below `min_support_annotate`
+    are left out.
+    """
+    if len(leaves) < 2:
+        raise ValueError("plot_bootstrap_consensus_tree needs at least 2 leaves")
+
+    note = "% = clade support; branch lengths have no meaning"
+    if clades is None:
+        readable = _clades_from_support(support, leaves)
+        tree = select_compatible_clades({c: s for c, s in readable.items() if s > 0.5})
+        if tree:
+            # The figure outlives the warning, so it carries the caveat itself.
+            note += "\nnumber of trees behind each clade unknown: 100% may rest on one tree"
+            warnings.warn(
+                "consensus tree drawn from `support` alone: how many trees stand behind each "
+                "clade is unknown, and the figure may differ from the Newick string. Pass "
+                "clades=result.values['consensus_clades'] (re-run older results to get it)",
+                UserWarning,
+                stacklevel=2,
+            )
+    else:
+        given = {frozenset(map(str, c["members"])): float(c["support"]) for c in clades}
+        if unknown := sorted(frozenset().union(*given) - set(leaves)):
+            raise ValueError(f"clades name documents that are not among the leaves: {unknown}")
+        tree = select_compatible_clades(given)
+        if len(tree) < len(given):
+            raise ValueError("clades contradict each other, so they do not form a tree")
+
+    children = nest_clades(tree)
+    line: dict[str, Any] = {"color": "#333", "linewidth": 0.9, "solid_capstyle": "projecting"}
+    order: list[str] = []  # leaves from top to bottom
+    # One entry per internal node: (depth, y, [(depth, y) of its children], support or None).
+    nodes: list[tuple[int, float, list[tuple[int, float]], float | None]] = []
+
+    def place(clade: frozenset[str] | None) -> tuple[int, float]:
+        members = frozenset(leaves) if clade is None else clade
+        below = [place(c) for c in children[clade]]
+        for leaf in sorted(members.difference(*children[clade])):
+            below.append((0, float(len(order))))
+            order.append(leaf)
+        depth = 1 + max(d for d, _ in below)
+        y = (below[0][1] + below[-1][1]) / 2
+        nodes.append((depth, y, below, None if clade is None else tree[clade]))
+        return depth, y
+
+    levels, _ = place(None)
+
+    # Rows and nesting levels keep a fixed size, so a large corpus gives a larger figure
+    # instead of overlapping names.
+    base_width, base_height = figure_size("one_and_half")
+    label_width = 0.075 * max(len(leaf) for leaf in order)
+    fig, ax = plt.subplots(
+        figsize=(
+            max(base_width, 0.5 * levels + label_width + 0.6),
+            max(base_height, 0.16 * len(order) + 0.9),
+        )
+    )
+    for depth, y, below, freq in nodes:
+        ys = [child_y for _, child_y in below]
+        ax.plot([-depth, -depth], [min(ys), max(ys)], **line)
+        for child_depth, child_y in below:
+            ax.plot([-depth, -child_depth], [child_y, child_y], **line)
+        if freq is not None and freq >= min_support_annotate:
             ax.annotate(
-                f"{round(support_frac * 100)}%",
-                (x_mid, height),
-                xytext=(0, 3),
+                f"{round(freq * 100)}%",
+                (-depth, y),
+                xytext=(-2, 1.5),
                 textcoords="offset points",
-                ha="center",
+                ha="right",
                 va="bottom",
                 fontsize=7,
                 color="#444",
             )
-    ax.set_ylabel("1 - clade support")
+    ax.set_xlim(-levels - 0.05, 0)
+    ax.set_ylim(len(order) - 0.5, -0.5)
+    ax.yaxis.tick_right()
+    ax.set_yticks(range(len(order)), order, fontsize=8)
+    ax.tick_params(axis="y", length=0)
+    ax.set_xticks([])
+    ax.grid(False)
+    for spine in ax.spines.values():
+        spine.set_visible(False)
+    ax.set_xlabel(note, fontsize=7)
     ax.set_title(title)
     fig.tight_layout()
     return fig

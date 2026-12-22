@@ -95,8 +95,12 @@ papers (Joint and Disputed excluded via `role: [train]`):
    `proceedings`, `particularly`/`trial`.
    Preference plot in `results/demo/zeta_hamilton_madison/zeta.png`.
 5. **Bootstrap consensus tree** — 5 MFW bands × 20 replicates = 100 Ward
-   dendrograms, with majority-support clade extraction. Newick string in
-   `results/demo/consensus/result.json`.
+   dendrograms, each on 80 % of the papers. The groups with more than 50 %
+   support that do not contradict a better-supported one form the tree. Measured
+   (seed 42): 17 groups of two or three papers, each by a single author; 39
+   papers stay ungrouped. Newick string and group list (`consensus_clades`) in
+   `results/demo/consensus/result.json`, figure in
+   `results/demo/consensus/consensus_tree.png`.
 
 The disputed-paper attribution is a separate step (via `bitig delta` +
 `bitig bayesian` with the `--test-filter role=test` flag) because it

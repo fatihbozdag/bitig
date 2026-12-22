@@ -950,6 +950,7 @@ def _emit_default_plot(
                     fig = plot_bootstrap_consensus_tree(
                         {str(k): float(v) for k, v in support.items()},
                         leaves,
+                        clades=result.values.get("consensus_clades"),
                     )
                     png_name = "consensus_tree.png"
                 except Exception as bct_exc:

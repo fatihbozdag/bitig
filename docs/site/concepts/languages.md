@@ -55,9 +55,12 @@ bitig ingest corpus/ --language tr --metadata corpus/metadata.tsv
 
 `bitig ingest` loads the language's default model and backend from the table above unless you
 pass `--spacy-model`, which is always loaded by spaCy. The Python extractors that parse
-(`PosNgramExtractor`, `DependencyBigramExtractor`, `SentenceLengthExtractor`) do not follow the
-corpus language: they load `en_core_web_trf` unless you pass another spaCy model as
-`spacy_model=`.
+(`PosNgramExtractor`, `DependencyBigramExtractor`, `SentenceLengthExtractor`) load the default model
+and backend of the corpus language. `language=` overrides that language, and `spacy_model=` names
+another spaCy model. A language that is not in the table needs `spacy_model=`. A plain list of
+documents carries no language and is parsed as English unless you pass `language=`.
+
+A default model that is not installed raises an error that names the install command.
 
 `bitig info` prints the configured language when a `study.yaml` sits in the current
 directory, so you can sanity-check the active pipeline at a glance.
@@ -75,18 +78,20 @@ python -c "import stanza; stanza.download('tr')"
 ```
 
 The Stanza Turkish model is about 340 MB to download and takes about 700 MB on disk. After that,
-two routes use Stanza: `bitig ingest --language tr`, which caches the parses, and
-`SpacyPipeline(language="tr")` in Python, which returns them. The POS, dependency and
-sentence-length extractors cannot use Stanza, so they are not available for Turkish without a
-native spaCy model.
+these routes use Stanza on their own: `bitig ingest --language tr`, which caches the parses;
+`SpacyPipeline(language="tr")` in Python, which returns them; and the POS, dependency and
+sentence-length extractors on a corpus whose language is `tr`.
 
 ## Function words
 
 Per-language function-word lists live under
 `src/bitig/resources/languages/<code>/function_words.txt`. The non-English lists were derived
 from Universal Dependencies closed-class tokens (ADP / CCONJ / DET / PRON / SCONJ / PART /
-AUX), filtered to the most frequent forms. To regenerate a list, download the UD treebank first,
-then run:
+AUX), filtered to the most frequent forms, and then edited by hand; the header of each file says
+what was changed. The main addition is contractions such as German *im*, Spanish *del* and French
+*au*, which the treebanks split into their parts. The lists hold 199 (tr), 205 (de), 202 (es) and
+193 (fr) words. To regenerate a list, download the UD treebank first, then run the script. It
+overwrites the file, so the edits made by hand are lost:
 
 ```bash
 python scripts/regenerate_function_words.py --lang tr \
@@ -111,6 +116,15 @@ German and French syllables are counted as vowel nuclei (`bitig.languages._sylla
 as hyphenation points, which undercount words such as *Abend* or *école*. English indices
 come from `textstat` and need NLTK's cmudict, which bitig never downloads on its own
 (`python -m nltk.downloader cmudict`).
+
+Spanish syllables follow the spelling rules: vowels in hiatus count separately (*día*, *país*,
+*leer* have two), the *u* of *que, qui, gue, gui* is silent, and *y* counts as a vowel unless one
+follows it. An *h* always separates vowels, so *prohibir* counts three syllables instead of two.
+Turkish counts one syllable per vowel, including *â*, *î* and *û* (*hâlâ* has two).
+
+Bezirci-Yılmaz uses the average number of words with 3, 4, 5 and 6 or more syllables **per
+sentence**. The authors read it as a school grade: higher means harder, and the average text in
+their paper scores about 9.
 
 When a study declares `type: readability`, the extractor uses the language's default indices
 (`LanguageSpec.readability_indices`) unless its `indices` argument names others. For English

@@ -27,10 +27,29 @@ result.save("results/demo/pca")   # result.json + table_*.parquet yazar
 - `table_0.parquet`, `table_1.parquet`, … — `tables` içindeki her DataFrame için birer dosya
 - Figür yazılmaz: `Result.save` bunları görselleştirme katmanına bırakır. `bitig run`,
   uygun olduğu yerde her yöntem için varsayılan bir figür üretir (örneğin indirgeyiciler için
-  `scatter.png`, hiyerarşik kümeleme için `dendrogram.png`, Zeta için `zeta.png`)
+  `scatter.png`, hiyerarşik kümeleme için `dendrogram.png`, konsensüs ağaçları için
+  `consensus_tree.png`, Zeta için `zeta.png`)
 
 `Result.from_json("results/demo/pca/result.json")` ile gidiş-dönüş sağlanır. Tablolar geri
 yüklenmez; `table_*.parquet` dosyalarını pandas ile okuyun.
+
+Kaydedilmiş bir sonuçtan figür yeniden çizilebilir. Konsensüs ağacı için:
+
+```python
+from bitig import Result
+from bitig.viz import plot_bootstrap_consensus_tree
+
+result = Result.from_json("results/demo/consensus/result.json")
+fig = plot_bootstrap_consensus_tree(
+    result.values["support"],
+    result.values["document_ids"],
+    clades=result.values["consensus_clades"],
+)
+```
+
+Çizilen ağaç, sonuçtaki Newick dizgisinin ağacıdır; her yüzde, üzerinde durduğu kladın desteğidir.
+`clades` verilmezse (önceki bir sürümle kaydedilmiş sonuçta bulunmayabilir) ağaç yalnızca
+`support` değerlerinden kurulur ve her kladın arkasındaki ağaç sayısı bilinmediği için uyarı verilir.
 
 ## Köken bilgisi
 

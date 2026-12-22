@@ -30,12 +30,12 @@ Temel özellikler:
 | `MFWExtractor(n=..., scale=..., lowercase=...)` | Corpus | en sık n sözcük: z-puanlı göreli frekanslar (varsayılan), L1 / L2 satır normalize sayımlar ya da ham sayımlar |
 | `CharNgramExtractor(n=..., include_boundaries=..., scale=...)` | Corpus | karakter n-gramı sayımları (sklearn CountVectorizer'a devredilir) |
 | `WordNgramExtractor(n=..., lowercase=..., scale=...)` | Corpus | sözcük n-gramı sayımları |
-| `PosNgramExtractor(n=..., tagset=..., spacy_model=...)` | Corpus | spaCy sözcük türü (POS) n-gramı sayımları |
-| `DependencyBigramExtractor(spacy_model=..., lowercase=...)` | Corpus | (head_lemma, dep, child_lemma) üçlüsü sayımları |
+| `PosNgramExtractor(n=..., tagset=..., language=..., spacy_model=...)` | Corpus | sözcük türü (POS) n-gramı sayımları (spaCy; Türkçede Stanza) |
+| `DependencyBigramExtractor(language=..., spacy_model=..., lowercase=...)` | Corpus | (head_lemma, dep, child_lemma) üçlüsü sayımları |
 | `FunctionWordExtractor(wordlist=..., language=..., scale=...)` | Corpus | paketlenmiş dile özgü işlev sözcüklerinin sayımları |
 | `PunctuationExtractor()` | Corpus | 32 ASCII noktalama karakterinin sayımları |
 | `ReadabilityExtractor(indices=..., language=...)` | Corpus | dile özgü okunabilirlik indeksleri (İngilizce varsayılan: Flesch, FK-grade, Gunning Fog) |
-| `SentenceLengthExtractor(spacy_model=...)` | Corpus | cümle başına belirteç sayısının ortalama, standart sapma ve çarpıklığı |
+| `SentenceLengthExtractor(language=..., spacy_model=...)` | Corpus | cümle başına belirteç sayısının ortalama, standart sapma ve çarpıklığı |
 | `LexicalDiversityExtractor(indices=...)` | Corpus | TTR, MATTR, MTLD, HD-D, Yule's K/I, Herdan's C, Simpson's D |
 | `SentenceEmbeddingExtractor(model=...)` | Corpus | sentence-transformers havuzlanmış gömmesi (ek: `bitig[embeddings]`) |
 | `ContextualEmbeddingExtractor(model=..., layer=..., pool=...)` | Corpus | HF dönüştürücü gizli durum vektörleri (ek: `bitig[embeddings]`) |
@@ -44,6 +44,11 @@ Temel özellikler:
 
 Yukarıdaki her çıkarıcı sklearn tarzı bir nesnedir; `fit_transform(corpus)` bir
 `FeatureMatrix` döndürür.
+
+`PosNgramExtractor`, `DependencyBigramExtractor` ve `SentenceLengthExtractor` metni ayrıştırır ve
+derlem dilinin varsayılan modelini yükler (İngilizce için `en_core_web_trf`; Türkçe, Stanza ile
+ayrıştırılır); bkz. [Diller](languages.md). `language=` derlem dilinin yerine geçer; `spacy_model=`
+ise spaCy ile yüklenen başka bir modeli belirtir.
 
 #### MFWExtractor
 `MFWExtractor(n=200, scale="zscore", lowercase=True)`
@@ -57,6 +62,9 @@ konudan bağımsızsa (MFW konuya duyarlıdır; bkz. `CategorizedCharNgramExtrac
 altında her değer `sayım / belgedeki toplam sözcük sayısı` göreli frekansının, uydurulmuş
 sütun ortalamaları ve standart sapmalarıyla z-puanlanmış halidir; `"l1"` altında satırlar
 tutulan sözcükler üzerinden 1'e toplanır; `"none"` ham sayımlardır.
+`lowercase=False` ile "The" ve "the" iki ayrı özniteliktir. Yeni Forensic Lab vakaları, GUI ve
+`bitig init` projeleri `lowercase: true` yazar; komut satırındaki yöntemler de büyük/küçük harf
+ayrımını her zaman yok sayar. Onlarla aynı sayımı elde etmek için `lowercase=True` verin.
 
 #### CharNgramExtractor
 `CharNgramExtractor(n=3, include_boundaries=False, scale="none", max_features=None)`
@@ -80,26 +88,27 @@ istediğinizde ve z-puanlama istemediğinizde. Bigramlar sabit ifadeleri saptama
 kullanışlıdır.
 *Şu durumda kullanmayın:* küçük derlemlerde n ≥ 3 — seyreklik baskın gelir. Unigramlar
 için ham sayımlar gerekmiyorsa `MFWExtractor` kullanın.
-*Beklenen sonuç:* yoğun sayım matrisi; sözcük dağarcığı n ile hızla büyür.
+*Beklenen sonuç:* yoğun sayım matrisi; sözcük dağarcığı n ile hızla büyür. `lowercase=False`,
+"The" ile "the" biçimlerini ayrı sayar; GUI'nin Study sayfası `lowercase: true` yazar.
 
 #### PosNgramExtractor
-`PosNgramExtractor(n=2, tagset="coarse", spacy_model="en_core_web_trf")`
+`PosNgramExtractor(n=2, tagset="coarse", language=None, spacy_model=None)`
 
 *Şu durumda kullanın:* sözdizimsel stil öznitelikleri — sözcük türü (POS) etiketi
 dizileri — istediğinizde; içerik sözcüklerine duyarsız, kayıt ve sözdizimsel kayda
 duyarlıdır.
-*Şu durumda kullanmayın:* spaCy ardışık düzeniniz bir etiketleyici içermiyorsa (çoğu
-`_trf` modeli içerir) ya da belgeler çok kısaysa.
+*Şu durumda kullanmayın:* `spacy_model=` ile verdiğiniz model sözcük türü etiketi
+üretmiyorsa ya da belgeler çok kısaysa.
 *Beklenen sonuç:* POS n-gramları üzerinde yoğun sayım matrisi. `tagset="coarse"`
 (varsayılan) Universal POS etiketlerini kullanır (`token.pos_`; daha az boyut);
 `tagset="fine"` modelin ince taneli etiketlerini kullanır (`token.tag_`). Başka bir `tagset`
 değeri hata verir.
 
 #### DependencyBigramExtractor
-`DependencyBigramExtractor(spacy_model="en_core_web_trf", lowercase=True)`
+`DependencyBigramExtractor(language=None, spacy_model=None, lowercase=True)`
 
-*Şu durumda kullanın:* sözdizimsel stil öznitelikleri — özellikle spaCy tarafından
-çözümlenen (head-lemma, bağımlılık-ilişkisi, child-lemma) üçlüleri — istediğinizde.
+*Şu durumda kullanın:* sözdizimsel stil öznitelikleri — özellikle ayrıştırıcının
+ürettiği (head-lemma, bağımlılık-ilişkisi, child-lemma) üçlüleri — istediğinizde.
 *Şu durumda kullanmayın:* ayrıştırıcı bir darboğazsa; bağımlılık çözümlemesi spaCy
 ardışık düzeninin en yavaş adımıdır ve POS n-gramlarıyla ikame edilebilir.
 *Beklenen sonuç:* `head|dep|child` lemma üçlüleri üzerinde yoğun sayım matrisi.
@@ -141,7 +150,7 @@ ile dilin varsayılanı kullanılır — İngilizce için `flesch`, `flesch_kinc
 `gunning_fog`; `coleman_liau`, `ari` ve `smog` da `indices=` ile kullanılabilir.
 
 #### SentenceLengthExtractor
-`SentenceLengthExtractor(spacy_model="en_core_web_trf")`
+`SentenceLengthExtractor(language=None, spacy_model=None)`
 
 *Şu durumda kullanın:* cümle ritmi imzasını — cümle başına belirteç sayısının ortalama,
 standart sapma ve çarpıklığını — istediğinizde. Küçük ama güçlü bir stilistik sinyal.

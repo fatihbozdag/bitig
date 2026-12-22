@@ -21,11 +21,10 @@ bitig info
 
 The `language` row shows `tr`.
 
-Stanza (through `spacy-stanza`) is only needed for `bitig ingest` and for
-`SpacyPipeline(language="tr")` in the Python API. The POS, dependency and sentence-length
-extractors load native spaCy models only and cannot use it. The features that
-`bitig run` builds (MFW, n-grams, function words, punctuation, lexical diversity, readability) work from the raw text and never load
-Stanza.
+Stanza (through `spacy-stanza`) is only needed for `bitig ingest` and, in the Python API, for
+`SpacyPipeline(language="tr")` and the POS, dependency and sentence-length extractors, which
+parse a Turkish corpus with it. The features that `bitig run` builds (MFW, n-grams, function
+words, punctuation, lexical diversity, readability) work from the raw text and never load Stanza.
 
 ## Corpus
 
@@ -61,8 +60,9 @@ bitig run study.yaml --name first-run
 
 ## What you get
 
-The scaffolded Turkish study builds **MFW** (top 1 000 words, z-scored) and runs **Burrows
-Delta**. `bitig run` writes one folder per method plus the run configuration:
+The scaffolded Turkish study builds **MFW** (top 1 000 words, upper and lower case
+counted together, z-scored) and runs **Burrows Delta**. `bitig run` writes one folder per method
+plus the run configuration:
 
 ```
 results/first-run/
@@ -191,20 +191,21 @@ Contextual embeddings are not a `bitig run` feature type. Use them from Python w
 
 - **Morphology.** Turkish is agglutinative; a token like `evlerinizden` packs
   `ev+ler+iniz+den` into one form. Stanza's default Turkish model gives lemmas
-  and tags for such forms. Use it through `SpacyPipeline(language="tr")`; bitig's own feature
-  extractors do not read these lemmas and tags.
-- **Syllable counting.** Both Ateşman and Bezirci-Yılmaz count syllables using a
-  vowel-counter specialised for Turkish orthography (including `ı`, `ğ`, `ş`, `ç`, `ü`,
-  `ö`).
+  and tags for such forms. Use it through `SpacyPipeline(language="tr")`, or through
+  `PosNgramExtractor` (tags) and `DependencyBigramExtractor` (lemmas and relations), which
+  choose it when the corpus language is Turkish (`Corpus(..., language="tr")`).
+- **Syllable counting.** Both Ateşman and Bezirci-Yılmaz count one syllable per vowel letter: `a`,
+  `e`, `ı`, `i`, `o`, `ö`, `u`, `ü` and the circumflex vowels `â`, `î`, `û` of older spellings
+  (`hâlâ` has two syllables).
 - **Function words.** The bundled list leans on Turkish's closed-class postpositions,
   conjunctions, and discourse particles (e.g. `ile`, `ancak`, `fakat`, `çünkü`, `ki`,
   `ise`).
 
 ## Troubleshooting
 
-- **`ModuleNotFoundError: No module named 'spacy_stanza'`** — run
+- **`bitig requires spacy-stanza for the 'spacy_stanza' backend`** — run
   `uv pip install 'bitig[turkish]'`.
-- **`FileNotFoundError: ... stanza_resources/tr/default.zip`** — run
+- **`Stanza model for language 'tr' not found or not downloadable`** — with network access, run
   `python -c "import stanza; stanza.download('tr')"`. The model is about
   340 MB to download and takes about 700 MB on disk.
 - **Very slow first ingest on MPS.** Stanza's Turkish model does not yet support Apple

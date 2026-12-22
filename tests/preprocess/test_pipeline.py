@@ -127,7 +127,7 @@ def test_pipeline_exclude_warns_on_spacy_stanza_backend(
         (),
         {
             "__version__": "1.0.4",
-            "load_pipeline": staticmethod(lambda lang: object()),
+            "load_pipeline": staticmethod(lambda lang, **_: object()),
         },
     )
     fake_stanza = type("M", (), {"__version__": "1.8.0"})

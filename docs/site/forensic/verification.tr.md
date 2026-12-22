@@ -18,6 +18,8 @@ Koppel & Winter (2014). Sorgulanan belge Q, adayın bilinen belgeleri K ve diğe
 
 Kazanan yinelemelerin oranı, [0, 1] aralığındaki doğrulama puanıdır. Q'nun örneklenen m sahte yazarın tümünü geçmesi gerekir; bu yüzden yazarlık sinyali yokken yinelemelerin yaklaşık `1/(1+m)` kadarını kazanır: bir puan 0,5'e göre değil, bu şans düzeyine göre okunmalıdır.
 
+Bu düzey tek bir bilinen belge için geçerlidir. Birden çok bilinen belge varsa varsayılan `"centroid"`, Q'yu bunların ortalamasıyla, sahte yazar belgeleriyle ise tek tek karşılaştırır; puan, Q'yu kim yazmış olursa olsun şans düzeyinden uzaklaşır. Yazar farkı içermeyen bir benzetimde (16 sahte yazar belgesi, yineleme başına 4, şans düzeyi 0,20) dört bilinen belge ortalama puanı z-puanları üzerinde kosinüs ile 0,08, göreli frekanslar üzerinde kosinüs ile 0,76, minmax ile 0,89 oldu. Kalibrasyonu, vakadakiyle aynı sayıda bilinen belge içeren denemelerle ve aynı ayarlarla yapın.
+
 ```python
 from bitig.features import MFWExtractor
 from bitig.forensic import GeneralImpostors
@@ -58,7 +60,11 @@ Berabere durumlar **sahte yazarlar lehine** bozulur (katı `>`). Q, K'ya ve bir 
 
 `bitig.forensic.GeneralImpostors` (bu sayfa), Q'yu sizin oluşturduğunuz öznitelik matrislerindeki tek tek sahte yazar **belgeleriyle** karşılaştırır. `bitig run` (`kind: verify`) ve Adli Laboratuvar Vakaları tarafından kullanılan `bitig.methods.imposters.GeneralImposters` ise kendi MFW uzayını kurar ve Q'yu yazar **merkezleriyle** karşılaştırır. İkisi de varsayılan olarak her yinelemede `ceil(sqrt(havuz))` sahte yazar örnekler ve [0, 1] aralığında kalibre edilmemiş bir kazanma oranı döndürür — bunu şans düzeyine göre okuyun, asla olabilirlik oranı olarak değil. Yalnızca derlem düzeyindeki uygulama `chance` (= `1/(1+m)`) değerini ve bir `verified` bayrağını raporlar; `threshold` varsayılan olarak şans ile 1'in ortasıdır ve şans düzeyini aşmalıdır (daha düşük bir değer `ValueError` verir). Puanları farklıdır; bir eşleşme testi, belirsiz olmayan durumlarda aynı sonuca vardıklarını denetler.
 
-`chance` yalnızca her yazarın eğitim belgesi sayısı aynı olduğunda sinyalsiz kazanma oranıdır. Aksi halde derlem düzeyindeki uygulama bir `UserWarning` verir ve sayıları `training_documents_per_author` içinde listeler. Derlemde bulunmayan `target_ids` için `ValueError` verir.
+Derlem düzeyindeki uygulamada bir yinelemenin bütün merkezleri aynı sayıda belgeden kurulur. Yazarların eğitim belgesi sayıları farklıysa her yineleme, aday ve örneklenen her sahte yazar için, aralarındaki en küçük belge sayısı kadar belge çeker; `cosine` uzaklığını da çekilen belgelerin ortalamasından ölçer. Uygulama bu durumda bir `UserWarning` verir ve sonuca iki değer ekler: `training_documents_per_author` (belge sayıları) ve `documents_drawn_per_author` (yinelemeler boyunca `min` ve `max`; çünkü sayı, hangi sahte yazarların örneklendiğine bağlıdır). Dışarıda kalan belgeler testin gücünü azaltır, özellikle bir yazarın tek belgesi olduğunda. Fransızca, Almanca ve İspanyolca romanlardan 1500 sözcüklük parçalarla, dört sahte yazar ve `burrows` ile gerçek yazar, yazar başına dört belgeyle 240 denemenin 143'ünde, aday için sekiz ve her sahte yazar için bir belgeyle 240 denemenin 39'unda doğrulandı. Her yazar için birkaç belge sağlayın.
+
+`chance`, ilgisiz metinlerin ortalamasıdır, bir üst sınır değildir. Yinelemeler aynı az sayıda belgeyi yeniden kullandığından tek tek puanlar geniş bir aralıkta değişir: yazar başına dört belgeyle varsayılan eşik, hem bu romanlarda hem de yazar farkı içermeyen yapay metinlerde ilgisiz yazarların %8–18'ini doğruladı (`burrows` ve `cosine`). `verified` değerini %5 düzeyinde bir test olarak değil, bir ön eleme aracı olarak okuyun.
+
+Derlem düzeyindeki uygulama, derlemde bulunmayan `target_ids` için `ValueError` verir.
 
 ## Unmasking
 
@@ -89,6 +95,8 @@ result.values["accuracy_curve"]    # list[float], uzunluk n_rounds
 result.values["accuracy_drop"]     # skaler özet (curve[0] - curve[-1])
 result.values["eliminated_per_round"]   # denetlenebilir tur başına öznitelik kaldırma
 ```
+
+`FunctionWordExtractor` gibi dile bağlı çıkarıcılar `Corpus` girdilerinin dilini kullanır. Farklı dillerde iki derlem `ValueError` verir. Düz metinler ve `Document` nesneleri dil bilgisi taşımaz; girdilerin hiçbiri `Corpus` değilse İngilizce kullanılır. Başka bir dildeki metinler için `Corpus(documents=[...], language="tr")` verin.
 
 ### Hangisi seçilmeli
 

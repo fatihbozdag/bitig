@@ -15,7 +15,7 @@ uv venv --python 3.11
 ## spaCy model not found
 
 ```
-OSError: [E050] Can't find model 'en_core_web_trf'.
+OSError: spaCy model 'en_core_web_trf' is not installed. Install it with: python -m spacy download en_core_web_trf (or name an installed spaCy model instead)
 ```
 
 bitig parses text with spaCy but does **not** bundle a model, so download one after install:
@@ -26,9 +26,9 @@ python -m spacy download en_core_web_sm        # small pipeline (much faster, lo
 ```
 
 Then pass `--spacy-model` to `bitig ingest`, or `spacy_model=` to the Python extractors
-(`bitig run` parses nothing and needs no model). For non-English languages, download the matching pipeline
-(`de_dep_news_trf`, `es_dep_news_trf`, `fr_dep_news_trf`); Turkish is handled differently
-(see below).
+(`bitig run` parses nothing and needs no model). Without that option both load the default model of
+the corpus language, so for other languages download the matching pipeline (`de_dep_news_trf`,
+`es_dep_news_trf`, `fr_dep_news_trf`); Turkish is handled differently (see below).
 
 ## `*_trf` models fail with torch 2.16
 
@@ -85,9 +85,11 @@ python -c "import stanza; stanza.download('tr')"
 Notes:
 
 - The Turkish model set is about 340 MB to download and takes about 700 MB on disk.
-- `bitig ingest --language tr` and `SpacyPipeline(language="tr")` select the `spacy_stanza`
-  backend on their own. The POS, dependency and sentence-length extractors do not: they load a
-  spaCy model by name and cannot use Stanza (see [Languages](concepts/languages.md)).
+- `bitig ingest --language tr`, `SpacyPipeline(language="tr")` and the POS, dependency and
+  sentence-length extractors on a Turkish corpus select the `spacy_stanza` backend on their own
+  (see [Languages](concepts/languages.md)).
+- A missing model that Stanza cannot download, for example without a network, gives an error with
+  the download command above.
 
 ## PDF export fails (WeasyPrint)
 
