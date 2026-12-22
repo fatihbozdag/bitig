@@ -22,7 +22,7 @@ for the full detail.
 | I want to… | Required data | Method | Headline metric | Tutorial |
 |---|---|---|---|---|
 | Verify "same author?" between 1 questioned doc and 1 candidate | 1 candidate's known writings + an impostor pool (~100 docs) | [`GeneralImpostors`](../forensic/verification.md#general-impostors) | verification score (a log-LR only after [`CalibratedScorer`](../forensic/calibration.md#calibratedscorer)) | [PAN-CLEF](../tutorials/pan-clef.md) |
-| Verify same-author with topic-robustness | Q + K long prose + impostor pool | [`Unmasking`](../forensic/verification.md#unmasking) | accuracy-drop curve | [PAN-CLEF](../tutorials/pan-clef.md) |
+| Compare two long texts without an impostor pool | Q + K, each ≥5k words (10k+ advised), plus known pairs of similar genre and length to compare with | [`Unmasking`](../forensic/verification.md#unmasking) | mean accuracy over the rounds (low = more same-author-like); not topic-robust, no verdict | — |
 | Minimise topic bias in verification features | any corpus | [`CategorizedCharNgramExtractor`](features.md#categorizedcharngramextractor) with `categories=("prefix","suffix","punct")`, or [`distort_corpus(mode="dv_ma")`](features.md#distort_corpus) | same as upstream verifier | [PAN-CLEF](../tutorials/pan-clef.md) |
 | Turn raw verifier scores into evidential LR | verifier outputs on labelled dev trials | [`CalibratedScorer`](../forensic/calibration.md#calibratedscorer) + [`compute_pan_report`](../forensic/evaluation.md#compute_pan_report) | log-LR, `C_llr`, `ECE` | [PAN-CLEF](../tutorials/pan-clef.md) |
 | Generate an LR-framed forensic report | `Result` with chain-of-custody fields | [`build_forensic_report`](../forensic/reporting.md) | two-sided ENFSI verbal scale | — |

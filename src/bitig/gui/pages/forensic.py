@@ -25,7 +25,7 @@ from bitig.gui.state import get_state
 from bitig.io import load_corpus
 
 _VERIFIERS = {
-    "unmasking": "Unmasking (Koppel & Schler 2004) — accuracy-degradation curve",
+    "unmasking": "Unmasking (Koppel & Schler 2004) — two long texts, best 10,000+ words each",
     "impostors": "General Impostors (Koppel & Winter 2014) — needs an impostor-author pool",
 }
 _FEATURES_FOR_IMPOSTORS = {
@@ -44,6 +44,48 @@ def _build_extractor(kind: str) -> Any:
     if kind == "char_ngram":
         return CharNgramExtractor(n=3)
     raise ValueError(f"unknown extractor kind {kind!r}")
+
+
+def _build_unmasking_extractor(kind: str) -> Any:
+    """The 250 most frequent, as published; with thousands of features, removing six
+    per round would change nothing."""
+    if kind == "mfw":
+        return MFWExtractor(n=250, scale="zscore", lowercase=True)
+    if kind == "char_ngram":
+        return CharNgramExtractor(n=3, scale="zscore", max_features=250)
+    raise ValueError(f"unknown extractor kind {kind!r}")
+
+
+def _unmasking_lines(values: dict[str, Any]) -> list[str]:
+    """Markdown lines for an Unmasking result, the main score first."""
+    lines = [f"- **Warning:** {w}" for w in values.get("warnings", [])]
+    lines.append(
+        f"- **Mean accuracy (`accuracy_mean`)**: `{values['accuracy_mean']:.3f}` "
+        "(low = more same-author-like)"
+    )
+    lines.append(
+        "- This score is not a verdict; compare it with known pairs of similar genre and length."
+    )
+    curve = ", ".join(f"{a:.2f}" for a in values["accuracy_curve"])
+    lines.append(f"- **`accuracy_curve`** (before removal, then after each round): `{curve}`")
+    lines.append(
+        f"- **`accuracy_drop`**: `{values['accuracy_drop']:.3f}` (first minus last value of "
+        "the curve; descriptive only)"
+    )
+    spread = max(values["curve_sd_over_resamples"])
+    lines.append(f"- **Largest SD of a curve point over the draws**: `{spread:.3f}`")
+    lines.extend(
+        f"- **{md_code(k)}**: {md_code(values[k])}"
+        for k in (
+            "n_rounds_measured",
+            "n_q_words",
+            "n_k_words",
+            "n_q_chunks",
+            "n_k_chunks",
+            "n_chunks_used_per_side",
+        )
+    )
+    return lines
 
 
 def _impostor_matrices(
@@ -157,7 +199,7 @@ def forensic_page() -> None:
         feature_kind_select = ui.select(
             options=_FEATURES_FOR_IMPOSTORS,
             value="char_ngram",
-            label="Feature space (for both verifiers)",
+            label="Feature space (for both verifiers; Unmasking uses the 250 most frequent)",
         ).classes("w-full")
 
         with ui.row().classes("gap-4 flex-wrap"):
@@ -166,6 +208,9 @@ def forensic_page() -> None:
             ).classes("w-48")
             n_rounds_input = ui.number(label="Unmasking n_rounds", value=10, min=1, max=30).classes(
                 "w-40"
+            )
+            allow_short_input = ui.checkbox("Unmasking: allow texts under 5,000 words").classes(
+                "self-center"
             )
             gi_iter_input = ui.number(label="GI n_iterations", value=100, min=10, max=500).classes(
                 "w-40"
@@ -210,10 +255,11 @@ def forensic_page() -> None:
 
                 verifier_kind = verifier_select.value
                 if verifier_kind == "unmasking":
-                    extractor = _build_extractor(feature_kind_select.value)
+                    extractor = _build_unmasking_extractor(feature_kind_select.value)
                     unmasking = Unmasking(
                         chunk_size=int(required_number(chunk_size_input, "chunk_size")),
                         n_rounds=int(required_number(n_rounds_input, "n_rounds")),
+                        allow_short=allow_short_input.value,
                         seed=42,
                     )
                     result = await io_bound(
@@ -264,17 +310,16 @@ def forensic_page() -> None:
 
             status.set_content("**done.**")
             lines = [f"**method:** `{result.method_name}`"]
-            scalars = {
-                k: v
-                for k, v in (result.values or {}).items()
-                if isinstance(v, (int, float, str, bool))
-            }
-            for k, v in scalars.items():
-                lines.append(f"- **{md_code(k)}**: {md_code(v)}")
-            curve = (result.values or {}).get("accuracy_curve")
-            if curve is not None:
-                values = ", ".join(f"{a:.2f}" for a in curve)
-                lines.append(f"- **`accuracy_curve`** (one value per round): `{values}`")
+            if verifier_kind == "unmasking":
+                lines.extend(_unmasking_lines(result.values))
+            else:
+                scalars = {
+                    k: v
+                    for k, v in (result.values or {}).items()
+                    if isinstance(v, (int, float, str, bool))
+                }
+                for k, v in scalars.items():
+                    lines.append(f"- **{md_code(k)}**: {md_code(v)}")
             output.set_content("\n".join(lines) or "_(no scalar output)_")
 
         verify_btn.on_click(do_verify)

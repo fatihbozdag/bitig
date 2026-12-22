@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 
 pytest.importorskip("nicegui")
@@ -13,11 +14,13 @@ pytest.importorskip("nicegui.testing.user_simulation")
 
 from nicegui import ui
 
+from bitig.corpus import Corpus, Document
 from bitig.features import CharNgramExtractor
 from bitig.gui.pages import forensic
 from bitig.gui.state import get_state
 from bitig.result import Result
 from tests.gui.test_audit3_gui_pages import (
+    _UNMASKING_VALUES,
     _click,
     _drive,
     _forensic_inputs,
@@ -47,7 +50,7 @@ def test_distortion_masks_every_text_in_the_selected_language(
     def fake_verify(self: Any, *, questioned: str, known: Any, extractor: Any) -> Result:
         texts.extend([questioned, *(d.text for d in known.documents)])
         languages.append(known.language)
-        return Result(method_name="unmasking", values={"accuracy_drop": 0.0})
+        return Result(method_name="unmasking", values=_UNMASKING_VALUES)
 
     fit = CharNgramExtractor.fit
 
@@ -77,3 +80,37 @@ def test_distortion_masks_every_text_in_the_selected_language(
     assert len(set(texts)) == 1
     assert "için çok" in texts[0] and "yoruldum" not in texts[0]
     assert languages == ["tr"]
+
+
+def test_unmasking_refuses_short_texts_until_the_box_is_ticked(tmp_path: Path) -> None:
+    rng = np.random.default_rng(0)
+    words = ["the", "of", "and", "to", "in", "it", "was", "his", "that", "he"]
+    (tmp_path / "known").mkdir()
+    (tmp_path / "known" / "a.txt").write_text(" ".join(rng.choice(words, 3000)), encoding="utf-8")
+    (tmp_path / "q_doc.txt").write_text(" ".join(rng.choice(words, 2000)), encoding="utf-8")
+
+    async def scenario(user: Any) -> None:
+        await user.open("/forensic")
+        _forensic_inputs(user, tmp_path)
+        _click(user, "Verify")
+        await _until(lambda: "**done.**" in _texts(user) or "**failed" in _texts(user))
+        assert "the shorter side has 2,000 words" in _texts(user)
+        with user:
+            _one(user, ui.checkbox, "allow texts under 5,000 words").value = True
+        _click(user, "Verify")
+        await _until(lambda: "**done.**" in _texts(user))
+        text = _texts(user)
+        assert "**Warning:** The shorter side has 2,000 words, below the minimum" in text
+        assert "This score is not a verdict" in text
+        assert "**`n_chunks_used_per_side`**: `4`" in text
+
+    _drive(scenario)
+
+
+@pytest.mark.parametrize("kind", ["mfw", "char_ngram"])
+def test_unmasking_uses_the_250_most_frequent_features(kind: str) -> None:
+    text = " ".join(f"{a}{b}{c}" for a in "abcdefghi" for b in "abcdefghi" for c in "abcdefghi")
+    corpus = Corpus(documents=[Document(id="a", text=text), Document(id="b", text=text[::-1])])
+    extractor = forensic._build_unmasking_extractor(kind)
+    assert extractor.scale == "zscore"
+    assert extractor.fit_transform(corpus).n_features == 250

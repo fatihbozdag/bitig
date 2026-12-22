@@ -40,8 +40,10 @@ build_forensic_report(
 
 The values in `lr_summaries` must be calibrated likelihood ratios, for example the output
 of `CalibratedScorer.predict_log_lr` for the case's own trial. A raw General Impostors
-score is a win fraction and an Unmasking score is an accuracy-degradation measure;
-neither is an LR, so pass them through [calibration](calibration.md) first. The verbal
+score is a win fraction and an Unmasking score is a mean classification accuracy (low = more
+same-author-like); neither is an LR, so pass them through [calibration](calibration.md) first,
+Unmasking as `1 - accuracy_mean`. Without calibration, report an Unmasking score only next to
+the scores of known pairs of similar genre and length, and keep its `warnings`. The verbal
 statement is computed from the numeric `lr` (or `10 ** log_lr`) with
 `bitig.forensic.verbal_scale.lr_verbal_statement`, never typed by hand.
 

@@ -209,12 +209,12 @@ Herhangi bir sklearn sınıflandırıcı (`"logreg"`, `"svm_linear"`, `"svm_rbf"
 
 *Şu durumda kullanın:* bitig'in tek vaka doğrulamasını veya kalibrasyon katmanını kullanmak istiyorsanız — yöntem başına ayrıntılı açıklamalar için özel [Adli dilbilim araç takımı](../forensic/index.md) sayfalarına bakın.
 *Şu durumda kullanmayın:* kapalı bir aday kümeniz varsa ve yalnızca yazar tespiti istiyorsanız — yukarıdaki Delta varyantlarını kullanın.
-*Beklenen sonuç:* [0, 1] aralığında doğrulama puanları (olabilirlik oranı değil) ve dışarıda tutulan denemeler üzerinde uydurulmuş `CalibratedScorer` aracılığıyla kalibre edilmiş posterior'lar ile deneme başına log-OO'lar.
+*Beklenen sonuç:* [0, 1] aralığında puanlar (olabilirlik oranı değil; `GeneralImpostors` için yüksek, `Unmasking` için düşük değer aynı yazar yönündedir) ve dışarıda tutulan denemeler üzerinde uydurulmuş `CalibratedScorer` aracılığıyla kalibre edilmiş posterior'lar ile deneme başına log-OO'lar.
 
 | Yöntem | Görev | Referans |
 |---|---|---|
 | `GeneralImpostors` | tek sınıflı yazar doğrulama | Koppel & Winter 2014 |
-| `Unmasking` | uzun metin doğrulama (doğruluk-bozunma eğrisi) | Koppel & Schler 2004 |
+| `Unmasking` | iki uzun metnin karşılaştırılması (öznitelikler kaldırılırken ortalama doğruluk; düşük = aynı yazara daha çok benzer) | Koppel & Schler 2004; Koppel, Schler & Bonchek-Dokow 2007 |
 | `CalibratedScorer` | herhangi bir puanlayıcının Platt / izotonik kalibrasyonu | Platt 1999; Niculescu-Mizil & Caruana 2005 |
 
 Bkz. [Adli dilbilim araç takımı](../forensic/index.md).

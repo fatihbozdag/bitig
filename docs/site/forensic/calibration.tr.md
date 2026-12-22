@@ -26,7 +26,7 @@ Kalibrasyon katı, test katından **ayrı** olmalıdır. Kalibratörü test küm
 
 *Şu durumda kullanın:* herhangi bir doğrulayıcıdan (`GeneralImpostors`, `Unmasking`, özel bir Delta sınıflandırıcısı) elde ettiğiniz ham puanlar için kalibre edilmiş olasılıklar ve log-LR değerleri istiyorsanız.
 *Şu durumda kullanmayın:* üst akış puanlayıcınız zaten kalibre edilmiş çıktı üretiyorsa.
-*Beklenen sonuç:* `fit(scores, y)` eşlemeyi etiketli kalibrasyon denemelerinden öğrenir; `predict_proba(scores)` kalibre edilmiş p(H1 | puan) döndürür; `predict_log_lr(scores)` kanıtsal niceliği döndürür. Sınıf doğrulayıcının kendisi üzerinde değil, puan dizileri üzerinde çalışır.
+*Beklenen sonuç:* `fit(scores, y)` eşlemeyi etiketli kalibrasyon denemelerinden öğrenir; `predict_proba(scores)` kalibre edilmiş p(H1 | puan) döndürür; `predict_log_lr(scores)` kanıtsal niceliği döndürür. Sınıf doğrulayıcının kendisi üzerinde değil, puan dizileri üzerinde çalışır. Yüksek puan aynı yazara daha çok benzer anlamına gelmelidir: `Unmasking` için `1 - accuracy_mean` verin.
 
 Platt (lojistik) veya izotonik olmak üzere 1-D monoton bir kalibratör uydurur.
 
