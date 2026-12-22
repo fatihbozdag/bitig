@@ -161,7 +161,15 @@ class Unmasking:
             The candidate author's known text.
         extractor : BaseFeatureExtractor
             Any bitig feature extractor. Fit on the combined chunks, so the feature space
-            is the union of terms seen in Q and K.
+            is the union of terms seen in Q and K. A language-dependent extractor (such as
+            ``FunctionWordExtractor``) uses the language of the Corpus input(s); with str
+            and Document inputs only, that is ``"en"``.
+
+        Raises
+        ------
+        ValueError
+            If ``questioned`` and ``known`` are Corpus objects of different languages, or if
+            either side has fewer than ``min_chunks_per_class`` chunks.
 
         Returns
         -------
@@ -170,6 +178,14 @@ class Unmasking:
             ``n_rounds``), ``values["accuracy_drop"]`` (accuracy at round 0 minus accuracy
             at final round), ``values["n_q_chunks"]``, ``values["n_k_chunks"]``.
         """
+        languages = {c.language for c in (questioned, known) if isinstance(c, Corpus)}
+        if len(languages) > 1:
+            raise ValueError(
+                f"questioned and known have different languages {sorted(languages)}; "
+                "Unmasking compares texts in one language"
+            )
+        language = languages.pop() if languages else "en"
+
         q_chunks = _normalise_to_corpus(questioned, id_prefix="Q", chunk_size=self.chunk_size)
         k_chunks = _normalise_to_corpus(known, id_prefix="K", chunk_size=self.chunk_size)
 
@@ -186,7 +202,7 @@ class Unmasking:
                 "supply a longer document."
             )
 
-        combined = Corpus(documents=q_chunks + k_chunks)
+        combined = Corpus(documents=q_chunks + k_chunks, language=language)
         fm = extractor.fit_transform(combined)
         y = np.array([1] * len(q_chunks) + [0] * len(k_chunks))
         X = fm.X.copy()  # noqa: N806 — will be mutated across rounds

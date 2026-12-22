@@ -205,10 +205,11 @@ class TestIsotonicSafeguards:
             out = scorer.predict_log_lr(np.array([1.0]), base=np.e)
         assert out[0] == pytest.approx(0.5 * np.log(10))
 
-    def test_platt_is_uncapped(self) -> None:
+    def test_platt_has_the_same_cap(self) -> None:
         scores = np.array([0.1, 0.2, 0.3, 0.6, 0.7, 0.8])
         y = np.array([0, 0, 0, 1, 1, 1])
-        assert CalibratedScorer(method="platt").fit(scores, y).log_lr_cap_ is None
+        scorer = CalibratedScorer(method="platt").fit(scores, y)
+        assert scorer.log_lr_cap_ == pytest.approx(np.log10(6))
 
 
 class TestPriorCorrection:

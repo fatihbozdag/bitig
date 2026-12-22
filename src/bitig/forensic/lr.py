@@ -27,6 +27,7 @@ Niculescu-Mizil, A., & Caruana, R. (2005). Predicting good probabilities with su
 
 from __future__ import annotations
 
+import inspect
 import warnings
 from typing import Literal
 
@@ -38,6 +39,13 @@ CalibrationMethod = Literal["platt", "isotonic"]
 
 ISOTONIC_MIN_PER_CLASS = 20
 """Minimum calibration trials per class for isotonic calibration."""
+
+# "No penalty" for every supported scikit-learn: 1.10 deprecates ``C`` in favour of
+# ``alpha`` (= 1/C), 1.8 deprecates ``penalty=None`` and warns about an infinite ``C``.
+# With standardised scores a penalty of 1e-12 changes nothing that can be measured.
+_NO_PENALTY: dict[str, float] = (
+    {"alpha": 0.0} if "alpha" in inspect.signature(LogisticRegression).parameters else {"C": 1e12}
+)
 
 
 def log_lr_from_probs(probs: np.ndarray, *, eps: float = 1e-12, base: float = 10.0) -> np.ndarray:
@@ -104,8 +112,9 @@ class CalibratedScorer:
     Parameters
     ----------
     method : {"platt", "isotonic"}
-        - ``platt``: one-dimensional LogisticRegression (Platt scaling). Parametric; assumes
-          the score-to-probability mapping is sigmoidal. Robust on small calibration sets.
+        - ``platt``: one-dimensional logistic regression (Platt scaling) on standardised
+          scores, without a penalty and with Platt's smoothed targets. Parametric; assumes
+          the score-to-probability mapping is sigmoidal. Usable on small calibration sets.
         - ``isotonic``: IsotonicRegression. Non-parametric, monotone. More flexible but
           requires more calibration data: at least ``ISOTONIC_MIN_PER_CLASS`` (20) trials
           per class are enforced; >= 100 per class is advisable.
@@ -115,15 +124,25 @@ class CalibratedScorer:
     method : str
     fitted : bool
     log_lr_cap_ : float | None
-        Cap on |log10 LR| (isotonic only; ``None`` for Platt).
+        Cap on |log10 LR|: ``log10(n)`` for ``n`` calibration trials (``None`` before ``fit``).
     prior_target_ : float
-        Share of target trials the calibrator was fitted on. The calibrated
-        posteriors carry this prior, so ``predict_log_lr`` divides out its odds:
-        the LR then does not depend on how many trials of each class were used
-        (audit 2026-09-26 P2; a 1:9 uninformative set gave log10 LR ~ -0.9).
+        Share of target trials the calibrator was fitted on, with isotonic's pseudo-trials
+        and Platt's smoothed targets counted in. The calibrated posteriors carry this
+        prior, so ``predict_log_lr`` divides out its odds: the LR then does not depend on
+        how many trials of each class were used (audit 2026-09-26 P2; a 1:9 uninformative
+        set gave log10 LR ~ -0.9).
 
     Notes
     -----
+    Platt safeguards. Scores are standardised with the calibration set's mean and standard
+    deviation, and no penalty is applied: scikit-learn's default penalty acts on the slope,
+    whose size depends on the score's units, so the same trials gave log10 LR = 0.25 on a
+    0-1 scale and 5.1 on a 0-100 scale. In place of the penalty, the targets are Platt's
+    (1999) ``(n_t + 1) / (n_t + 2)`` and ``1 / (n_n + 2)`` instead of 1 and 0, which keeps
+    the fit finite when the classes are perfectly separated. The fit reproduces the mean of
+    these targets, so that mean is the prior divided out: scores that carry no information
+    give LR = 1 for any class balance. ``|log10 LR|`` is capped as for isotonic (below).
+
     Isotonic safeguards (audit 2026-09-26 N-P1.11). Plain isotonic regression outputs
     exactly 0 or 1 wherever the extreme calibration bins are pure, which the log-LR
     clip then turned into log10 LR = +/-12 ("extremely strong support") from as few
@@ -143,6 +162,13 @@ class CalibratedScorer:
         self.fitted = False
         self.log_lr_cap_: float | None = None
         self.prior_target_: float | None = None
+        self._mean = 0.0
+        self._sd = 1.0
+
+    def _standardise(self, scores: np.ndarray) -> np.ndarray:
+        """Scores in calibration-set standard deviations, as one column (Platt only)."""
+        z: np.ndarray = (scores - self._mean) / self._sd
+        return z.reshape(-1, 1)
 
     def fit(self, scores: np.ndarray, y: np.ndarray) -> CalibratedScorer:
         scores = np.asarray(scores, dtype=float).reshape(-1)
@@ -162,10 +188,26 @@ class CalibratedScorer:
             )
 
         if self.method == "platt":
-            lr = LogisticRegression(solver="lbfgs", max_iter=1000)
-            lr.fit(scores.reshape(-1, 1), y)
+            # Constant scores carry no information. Their computed standard deviation can
+            # be a rounding error instead of 0, so test the range.
+            self._mean = float(scores.mean())
+            self._sd = float(scores.std()) if np.ptp(scores) > 0 else 1.0
+            z = self._standardise(scores)
+            targets = np.where(
+                y.astype(int) == 1, (n_target + 1) / (n_target + 2), 1 / (n_nontarget + 2)
+            )
+            # LogisticRegression takes labels only: a target t is one trial of class 1 with
+            # weight t and one of class 0 with weight 1 - t, which has the same likelihood.
+            lr = LogisticRegression(solver="lbfgs", max_iter=1000, tol=1e-8, **_NO_PENALTY)
+            lr.fit(
+                np.vstack([z, z]),
+                np.repeat([1, 0], scores.size),
+                sample_weight=np.concatenate([targets, 1 - targets]),
+            )
             self._model = lr
-            self.prior_target_ = float(np.mean(y.astype(int)))
+            # With a free intercept the fitted probabilities average to the mean target,
+            # which is therefore the prior they carry (not the plain share of targets).
+            self.prior_target_ = float(np.mean(targets))
         else:
             y_int = y.astype(int)
             if min(n_target, n_nontarget) < ISOTONIC_MIN_PER_CLASS:
@@ -182,7 +224,7 @@ class CalibratedScorer:
             iso.fit(fit_scores, fit_y)
             self._model = iso
             self.prior_target_ = float(np.mean(fit_y))
-            self.log_lr_cap_ = float(np.log10(scores.size))
+        self.log_lr_cap_ = float(np.log10(scores.size))
         self.fitted = True
         return self
 
@@ -193,7 +235,7 @@ class CalibratedScorer:
         scores = np.asarray(scores, dtype=float).reshape(-1)
         if self.method == "platt":
             assert isinstance(self._model, LogisticRegression)
-            probs = self._model.predict_proba(scores.reshape(-1, 1))[:, 1]
+            probs = self._model.predict_proba(self._standardise(scores))[:, 1]
         else:
             assert isinstance(self._model, IsotonicRegression)
             probs = self._model.predict(scores)
@@ -202,8 +244,8 @@ class CalibratedScorer:
     def predict_log_lr(self, scores: np.ndarray, *, base: float = 10.0) -> np.ndarray:
         """Calibrated posteriors → log-LR, with the calibration set's prior odds divided out.
 
-        For isotonic calibration the result is capped at ``±log_lr_cap_``
-        (expressed in ``base``); a ``UserWarning`` names how many outputs hit it.
+        The result is capped at ``±log_lr_cap_`` (expressed in ``base``); a
+        ``UserWarning`` names how many outputs hit it.
         """
         if self.prior_target_ is None:
             raise RuntimeError("CalibratedScorer not yet fit; call fit(scores, y) first")
