@@ -14,7 +14,7 @@ from pydantic import ValidationError
 import bitig.case_run as case_run
 from bitig.case_run import perform_run
 from bitig.cases import Case, CaseError, fork_case, scan_cases
-from bitig.recipes import RECIPES, resolve_recipe
+from bitig.recipes import RECIPES, new_case_overrides, resolve_recipe
 from bitig.report.case_report import build_case_report
 from bitig.signatures import HmacSignaturePlugin, verify_hmac_signature
 from tests._signable import make_signable
@@ -295,6 +295,7 @@ def test_settings_are_rolled_back_when_the_save_fails(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     case = _case(tmp_path)
+    before = case.record.to_dict()["overrides"]
 
     def fail(self: Case) -> None:
         raise OSError("disk full")
@@ -304,7 +305,7 @@ def test_settings_are_rolled_back_when_the_save_fails(
         with pytest.raises(OSError, match="disk full"):
             case.set_param("seed", 7)
     assert case.study_yaml_intact()
-    assert case.record.overrides == {}
+    assert case.record.overrides == before
     assert Case.load(case.root).study_yaml_intact()
 
 
@@ -320,10 +321,11 @@ def test_outdated_parameter_names_are_refused(
     tmp_path: Path, recipe: str, target: str, current: str
 ) -> None:
     case = _case(tmp_path, recipe)
+    before = case.record.to_dict()["overrides"]
     with pytest.raises(CaseError) as info:
         case.set_param(target, 300)
     assert current in str(info.value)
-    assert case.record.overrides == {}
+    assert case.record.overrides == before
     case.set_param(current, "umap" if recipe == "exploration" else 300)
 
 
@@ -332,7 +334,7 @@ def test_drawer_defaults_match_the_resolved_recipe(recipe_id: str) -> None:
     from bitig.config.schema import StudyConfig
     from bitig.recipes import read_param_target
 
-    study = resolve_recipe(recipe_id, corpus_path="evidence")
+    study = resolve_recipe(recipe_id, new_case_overrides(recipe_id), corpus_path="evidence")
     study.setdefault("seed", StudyConfig.model_validate(study).seed)
     for field in RECIPES[recipe_id].param_schema:
         assert read_param_target(study, field.target) == field.default, field.target

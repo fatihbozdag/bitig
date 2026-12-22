@@ -13,7 +13,7 @@ preprocess:
     device: auto                     # auto | cpu | mps | cuda
 
 features:
-  - {id: mfw1000, type: mfw, n: 1000, min_df: 2, scale: zscore}
+  - {id: mfw1000, type: mfw, n: 1000, min_df: 2, scale: zscore, lowercase: true}
 
 methods:
   - id: burrows

@@ -40,7 +40,7 @@ _DISTORTION_MODES = {
 
 def _build_extractor(kind: str) -> Any:
     if kind == "mfw":
-        return MFWExtractor(n=500)
+        return MFWExtractor(n=500, lowercase=True)
     if kind == "char_ngram":
         return CharNgramExtractor(n=3)
     raise ValueError(f"unknown extractor kind {kind!r}")

@@ -23,6 +23,7 @@ from bitig.recipes import (
     ParamField,
     Recipe,
     apply_param_target,
+    new_case_overrides,
     read_param_target,
     resolve_recipe,
 )
@@ -37,14 +38,23 @@ def open_recipe_drawer(
     """Open the side drawer for ``recipe`` against ``case``.
 
     The drawer prefills each :class:`ParamField` from the Case's resolved
-    study (so a re-opened drawer reflects prior edits), or from the defaults
-    of ``recipe`` when the Case uses another one. The case is written on Save
-    only: all fields are checked first, then the recipe is switched if needed
-    and every field applied through :meth:`Case.set_param` in order.
+    study (so a re-opened drawer reflects prior edits), or from the settings
+    a new case gets when the Case uses another recipe. A setting the Case does
+    not hold is shown with the value in force and stays out of the Case unless
+    it is changed, so saving an older Case does not alter how it counts words.
+
+    The case is written on Save only: all fields are checked first, then the
+    recipe is switched if needed and every field applied through
+    :meth:`Case.set_param` in order.
     """
     switching = case.record.recipe != recipe.id
     resolved = (
-        resolve_recipe(recipe.id, corpus_path="evidence", name=case.record.id)
+        resolve_recipe(
+            recipe.id,
+            new_case_overrides(recipe.id),
+            corpus_path="evidence",
+            name=case.record.id,
+        )
         if switching
         else case.resolved_study_dict()
     )
@@ -84,6 +94,8 @@ def open_recipe_drawer(
             for field, widget in inputs:
                 try:
                     value = _read_widget_value(field, widget)
+                    if _is_unset(field, resolved) and value == field.unset:
+                        continue
                     study = apply_param_target(study, field.target, value)
                     StudyConfig.model_validate(study)
                     if field.minimum is not None and value < field.minimum:
@@ -117,9 +129,16 @@ def open_recipe_drawer(
     dialog.open()
 
 
+def _is_unset(field: ParamField, study: dict[str, Any]) -> bool:
+    """Whether ``study`` lacks a setting whose absence has a meaning of its own."""
+    return field.unset is not None and read_param_target(study, field.target) is None
+
+
 def _build_widget(field: ParamField, current: Any) -> Any:
     """Return a NiceGUI widget appropriate for ``field.kind`` prefilled with ``current``."""
-    value = current if current is not None else field.default
+    value = current
+    if value is None:
+        value = field.unset if field.unset is not None else field.default
 
     if field.kind == "int":
         return (
