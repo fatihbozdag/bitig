@@ -9,7 +9,9 @@ a few features:
    number. Repeat this ``n_resamples`` times and average the results.
 3. In each cross-validation fold, train a linear classifier (Q chunks against K chunks), measure
    its accuracy on the held-out chunks, remove the features it relied on most, and repeat.
-   The held-out chunks never influence which features are removed.
+   The classifier that decides which features are removed is trained without the held-out
+   chunks. The feature list and its scaling are built, without the labels, on all chunks of
+   the draw.
 
 ``accuracy_mean``, the mean of the accuracy curve, is the main score. **Low** means hard to tell
 apart, so more same-author-like. It is not a verdict: genre, topic and text length move it too,
@@ -127,8 +129,8 @@ class Unmasking:
     Parameters
     ----------
     chunk_size : int
-        Words per chunk. A document shorter than this becomes one short chunk, so for a corpus
-        of short texts join them first.
+        Words per chunk. A document shorter than this becomes one short chunk, which tends to
+        lower the score; ``verify`` then warns. Join short texts first.
     n_rounds : int
         Number of elimination rounds. Accuracy is measured before the first removal and after
         each round, so the curve has ``n_rounds + 1`` points.
@@ -285,6 +287,19 @@ class Unmasking:
             notes.append(
                 f"The shorter side has {shorter:,} words; below {ADVISED_WORDS:,} Unmasking is "
                 "exploratory only and often wrong."
+            )
+
+        n_short_docs = [
+            sum(0 < len(d.text.split()) < self.chunk_size for d in side.documents)
+            if isinstance(side, Corpus)
+            else 0
+            for side in (questioned, known)
+        ]
+        if any(n_short_docs):
+            notes.append(
+                f"Documents shorter than chunk_size={self.chunk_size}: {n_short_docs[0]} questioned, "
+                f"{n_short_docs[1]} known. Such short chunks tend to lower the score (more "
+                "same-author-like); join them first."
             )
 
         n_used = min(len(q_chunks), len(k_chunks))

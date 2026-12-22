@@ -124,7 +124,11 @@ text Q and the known text K are cut into chunks of 500 words. Then:
 2. **Train and measure in cross-validation folds.** In each fold, a linear SVM learns to tell Q
    chunks from K chunks, and its accuracy is measured on the held-out chunks.
 3. **Remove** the 3 features that point most strongly to Q and the 3 that point most strongly
-   to K, chosen in each fold without the held-out chunks. Repeat steps 2 and 3 for 10 rounds.
+   to K, according to the SVM of that fold, which was trained without the held-out chunks.
+   Repeat steps 2 and 3 for 10 rounds.
+
+The word list and its scaling are built once per draw on all its chunks, without using the
+labels Q and K.
 
 The curve has 11 points: one before any removal and one after each round. Guessing gives about
 50 %, whatever the lengths of the two texts.
@@ -154,7 +158,7 @@ result.values["warnings"]          # list[str], empty if there are none
 | `n_rounds_measured` | Rounds with a measured accuracy. If the features run out, the curve stops there. |
 | `n_q_words`, `n_k_words`, `n_q_chunks`, `n_k_chunks`, `n_chunks_used_per_side` | Size of both sides, and the number of chunks each side contributed to a draw. |
 | `elimination_counts` | For each round, in how many of the fold models (10 folds × 5 draws) each feature was removed. |
-| `warnings` | Warnings about length or about features that ran out. |
+| `warnings` | Warnings about length, short documents or features that ran out. |
 
 Do not expect same-author texts to fall to 50 %. In a test on English novels (below), the average
 curve for two books by one author went from 98 % to 86 % at 10,000 words per side, and for two
@@ -229,8 +233,11 @@ scorer.predict_log_lr([1 - result.values["accuracy_mean"]])
 Use 250 features, as published, and an extractor that scales them, such as `scale="zscore"`.
 With thousands of features, removing six per round changes little. The extractor you pass is
 copied and fitted on each draw; it is not changed itself. In a `Corpus`, every document is
-chunked separately, so a document shorter than `chunk_size` becomes one short chunk. Join short
-texts first.
+chunked separately, so a document shorter than `chunk_size` becomes one short chunk. Short chunks
+tend to lower the score, which looks like "same author", and `verify` warns about them. For 15
+same-author and 15 different-author pairs of novels at 10,000 words per side, the average scores
+were 0.92 and 0.98 with each side as one text, but 0.81 and 0.88 with each side cut into 100
+documents of 100 words. Join short texts into one document first.
 
 Results from bitig versions with `eliminated_per_round` in their values come from an earlier
 procedure. They have no `procedure` parameter (now `"ks2007"`), and their numbers must not be

@@ -76,7 +76,9 @@ Koppel & Schler (2004), Koppel, Schler & Bonchek-Dokow (2007) sürümüyle. Sorg
 
 1. **Dengeleme.** Bir tarafta daha çok parça varsa fazlası rastgele atılır; böylece iki tarafın parça sayısı eşit olur. Bu 5 kez yapılır ve sonuçların ortalaması alınır.
 2. **Çapraz doğrulama katlarında eğitme ve ölçme.** Her katta doğrusal bir SVM, Q parçalarını K parçalarından ayırmayı öğrenir; doğruluğu dışarıda tutulan parçalarda ölçülür.
-3. **Kaldırma.** Q'ya en güçlü işaret eden 3 ve K'ya en güçlü işaret eden 3 öznitelik kaldırılır; seçim her katta, dışarıda tutulan parçalar kullanılmadan yapılır. 2. ve 3. adım 10 tur yinelenir.
+3. **Kaldırma.** Q'ya en güçlü işaret eden 3 ve K'ya en güçlü işaret eden 3 öznitelik kaldırılır; seçimi o katın, dışarıda tutulan parçalar olmadan eğitilmiş SVM'i belirler. 2. ve 3. adım 10 tur yinelenir.
+
+Sözcük listesi ve ölçekleme, her çekilişte bir kez, çekilişin bütün parçaları üzerinde ve Q/K etiketleri kullanılmadan oluşturulur.
 
 Eğrinin 11 noktası vardır: biri kaldırmadan önce, biri de her turdan sonra. Metinlerin uzunluğu ne olursa olsun rastgele tahmin yaklaşık %50 verir.
 
@@ -105,7 +107,7 @@ result.values["warnings"]          # list[str], uyarı yoksa boş
 | `n_rounds_measured` | Doğruluğu ölçülen tur sayısı. Öznitelikler biterse eğri orada durur. |
 | `n_q_words`, `n_k_words`, `n_q_chunks`, `n_k_chunks`, `n_chunks_used_per_side` | İki tarafın büyüklüğü ve her tarafın bir çekilişe verdiği parça sayısı. |
 | `elimination_counts` | Her tur için, her özniteliğin kat modellerinin (10 kat × 5 çekiliş) kaçında kaldırıldığı. |
-| `warnings` | Uzunluk ya da biten öznitelikler hakkındaki uyarılar. |
+| `warnings` | Uzunluk, kısa belgeler ya da biten öznitelikler hakkındaki uyarılar. |
 
 Aynı yazarın metinlerinin %50'ye düşmesini beklemeyin. İngilizce romanlarla yapılan bir sınamada (aşağıda), taraf başına 10.000 sözcükte bir yazarın iki kitabı için ortalama eğri %98'den %86'ya, iki ayrı yazar için %100'den %95'e indi. Aynı-yazar çiftlerinin yalnızca %1'i herhangi bir turda %60'a ulaştı.
 
@@ -163,7 +165,7 @@ scorer.predict_log_lr([1 - result.values["accuracy_mean"]])
 | `allow_short` | `False` | Kısa tarafta 5.000'den az sözcükle de çalıştır |
 | `seed` | 42 | Çekilişlerin ve katların seed değeri |
 
-Yayımlandığı gibi 250 öznitelik ve bunları ölçekleyen bir çıkarıcı (`scale="zscore"` gibi) kullanın. Binlerce öznitelik varken tur başına altı tanesini kaldırmak pek bir şey değiştirmez. Verdiğiniz çıkarıcı kopyalanır ve her çekilişte yeniden uydurulur; kendisi değişmez. Bir `Corpus` içindeki her belge ayrı parçalanır; bu yüzden `chunk_size` değerinden kısa bir belge tek bir kısa parça olur. Kısa metinleri önce birleştirin.
+Yayımlandığı gibi 250 öznitelik ve bunları ölçekleyen bir çıkarıcı (`scale="zscore"` gibi) kullanın. Binlerce öznitelik varken tur başına altı tanesini kaldırmak pek bir şey değiştirmez. Verdiğiniz çıkarıcı kopyalanır ve her çekilişte yeniden uydurulur; kendisi değişmez. Bir `Corpus` içindeki her belge ayrı parçalanır; bu yüzden `chunk_size` değerinden kısa bir belge tek bir kısa parça olur. Kısa parçalar puanı düşürme eğilimindedir, bu da "aynı yazar" gibi görünür; `verify` bu durumda uyarır. Taraf başına 10.000 sözcüklük 15 aynı-yazar ve 15 farklı-yazar roman çiftinde ortalama puanlar, her taraf tek metin olduğunda 0,92 ve 0,98, her taraf 100 sözcüklük 100 belgeye bölündüğünde 0,81 ve 0,88 oldu. Kısa metinleri önce tek bir belgede birleştirin.
 
 Değerlerinde `eliminated_per_round` bulunan sonuçlar daha önceki bir işlemden gelir. Bunlarda `procedure` parametresi (şimdi `"ks2007"`) yoktur; sayıları yenileriyle karşılaştırılmamalı, birlikte kalibre edilmemelidir.
 

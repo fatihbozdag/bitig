@@ -252,6 +252,27 @@ class TestUnmaskingLengthRule:
             warnings.simplefilter("error")
             assert self._verify(10_000).values["warnings"] == []
 
+    def test_documents_shorter_than_a_chunk_warn(self) -> None:
+        """100 texts of 100 words pass the length rule, but their short chunks lower the score."""
+        rng = np.random.default_rng(0)
+        words = _one_source(rng, 10_000).split()
+
+        def corpus(size: int) -> Corpus:
+            texts = [" ".join(words[i : i + size]) for i in range(0, 10_000, size)]
+            return Corpus(documents=[Document(id=str(i), text=t) for i, t in enumerate(texts)])
+
+        unmasking = Unmasking(n_rounds=1, n_folds=2, n_resamples=1)
+        extractor = MFWExtractor(n=20, lowercase=True)
+        known = " ".join(words)
+        with pytest.warns(UserWarning, match=r"chunk_size=500: 100 questioned, 0 known\."):
+            result = unmasking.verify(questioned=corpus(100), known=known, extractor=extractor)
+        assert len(result.values["warnings"]) == 1
+        assert len(result.values["warnings"][0]) <= 200  # reports leave out longer texts
+        # A 250-word tail of a longer document is not a short document.
+        for size in (500, 1250):
+            result = unmasking.verify(questioned=corpus(size), known=known, extractor=extractor)
+            assert result.values["warnings"] == []
+
 
 class TestUnmaskingReproducibility:
     def test_same_seed_produces_identical_curve(self) -> None:
