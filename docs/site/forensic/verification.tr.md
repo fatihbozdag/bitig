@@ -18,7 +18,26 @@ Koppel & Winter (2014). Sorgulanan belge Q, adayın bilinen belgeleri K ve diğe
 
 Kazanan yinelemelerin oranı, [0, 1] aralığındaki doğrulama puanıdır. Q'nun örneklenen m sahte yazarın tümünü geçmesi gerekir; bu yüzden yazarlık sinyali yokken yinelemelerin yaklaşık `1/(1+m)` kadarını kazanır: bir puan 0,5'e göre değil, bu şans düzeyine göre okunmalıdır.
 
-Bu düzey tek bir bilinen belge için geçerlidir. Birden çok bilinen belge varsa varsayılan `"centroid"`, Q'yu bunların ortalamasıyla, sahte yazar belgeleriyle ise tek tek karşılaştırır; puan, Q'yu kim yazmış olursa olsun şans düzeyinden uzaklaşır. Yazar farkı içermeyen bir benzetimde (16 sahte yazar belgesi, yineleme başına 4, şans düzeyi 0,20) dört bilinen belge ortalama puanı z-puanları üzerinde kosinüs ile 0,08, göreli frekanslar üzerinde kosinüs ile 0,76, minmax ile 0,89 oldu. Kalibrasyonu, vakadakiyle aynı sayıda bilinen belge içeren denemelerle ve aynı ayarlarla yapın.
+Birden çok bilinen belge varsa her yineleme Q'yu bunlardan rastgele çekilen biriyle karşılaştırır (`aggregate="single"`). Sahte yazarlar da tek tek belgelerdir; bu yüzden puanı bilinen belge sayısı belirlemez. Yazar farkı içermeyen bir benzetimde (400 deneme, 1500 sözcüklük metinler, 16 sahte yazar belgesi, yineleme başına 4, şans düzeyi 0,20) ortalama puan bir, iki, dört ve sekiz bilinen belgeyle 0,20–0,21 oldu; bu, z-puanları üzerinde kosinüs, göreli frekanslar üzerinde kosinüs ve minmax için aynıdır.
+
+`"centroid"` ise Q'yu bilinen belgelerin ortalamasıyla karşılaştırır. Ortalama, tek bir belgeden daha az gürültülüdür; bu yüzden puan, Q'yu kim yazmış olursa olsun şans düzeyinden uzaklaşır: aynı benzetimde dört bilinen belge sırasıyla 0,06, 0,84 ve 0,94 verdi. `"nearest"` en benzer bilinen belgeyi alır ve puanı yükseltir. Birden çok bilinen belgeyle ikisi de `UserWarning` verir ve sonuçta `chance` bulunmaz.
+
+Aynı karşılaştırma, İngilizce romanlardan 1500 sözcüklük parçalarla (61 yazar, hücre başına 300 deneme, dört bilinen belge, 16 yazardan 16 sahte yazar belgesi, en sık 500 sözcük). Her hücre önce ortalama puanı, sonra 0,6 (şans düzeyi ile 1'in ortası) ve üzerinde puan alan denemelerin oranını verir:
+
+| Benzerlik | Q'nun yazarı | `"single"` | `"centroid"` |
+|---|---|---|---|
+| z-puanları üzerinde kosinüs | başka bir yazar | 0,16, %0 | 0,05, %1 |
+| | aday | 0,41, %18 | 0,40, %28 |
+| göreli frekanslar üzerinde kosinüs | başka bir yazar | 0,21, %1 | 0,53, %41 |
+| | aday | 0,34, %11 | 0,70, %67 |
+| göreli frekanslar üzerinde minmax | başka bir yazar | 0,19, %2 | 0,62, %56 |
+| | aday | 0,39, %17 | 0,83, %82 |
+
+Üç sınır kalır:
+
+- Bilinen belge sayısı arttıkça puanlar uç değerlerden uzaklaşır, çünkü her puan bu belgelerin ortalamasını yansıtır. Yukarıdaki z-puanı ayarında 0,6 ve üzerinde puan alan gerçek yazarların oranı bir bilinen belgeyle %37 iken sekiz belgeyle %9'a düştü; oysa puan iki grubu daha iyi ayırdı (AUC 0,76 ve 0,89). Farklı sayıda bilinen belge için tek bir sabit eşik kullanmayın: kalibrasyonu, vakadakiyle aynı sayıda bilinen belge içeren denemelerle ve aynı ayarlarla yapın.
+- z-puanlı öznitelikler ve `cosine` ile bilinen belgeler, z-puanlarının başlangıç noktasını adaya doğru çeker. Başka yazarların metinleri bu durumda şans düzeyinin biraz altında puan alır: yukarıdaki z-puanı ayarında bir, iki, dört ve sekiz bilinen belgeyle 0,20, 0,18, 0,16 ve 0,13.
+- Şans düzeyi, sahte yazarların Q'ya aday kadar benzediğini varsayar. Sahte yazar olarak yalnızca Jay'in beş Federalist makalesi ve tek bir bilinen makale kullanıldığında, Hamilton ile Madison'dan yanlış olanın yazdığı Q makaleleri, 0,25'lik şans düzeyine karşı ortalama 0,83–0,89 puan aldı. Aynı yazardan birkaç sahte yazar belgesi de puanı yükseltir: yalnızca dört yazardan 16 parça (Fransızca, Almanca ve İspanyolca romanlar) ve tek bir bilinen belgeyle, başka yazarların metinleri 0,20'lik şans düzeyine karşı 0,23–0,28 puan aldı. Aynı türde yazan çok sayıda sahte yazar kullanın.
 
 ```python
 from bitig.features import MFWExtractor
@@ -36,6 +55,7 @@ impostors = slice_by_ids(fm, impostor_doc_ids)
 gi = GeneralImpostors(n_iterations=100, feature_subsample_rate=0.5, seed=42)
 result = gi.verify(questioned=q_fm, known=known_fm, impostors=impostors)
 result.values["score"]       # [0, 1] aralığında
+result.values["chance"]      # 1 / (1 + m): yazarlık sinyali yokken ortalama puan
 result.values["wins"]        # ham kazanma sayısı
 ```
 
@@ -49,8 +69,8 @@ Bir öznitelik matrisi NaN ya da sonsuz değer içeriyorsa `verify` `ValueError`
 | `feature_subsample_rate` | 0.5 | Her yinelemede örneklenen öznitelik oranı |
 | `impostor_sample_size` | `ceil(sqrt(pool_size))` | Yineleme başına sahte yazar sayısı — büyük havuzların testi önemsizleştirmemesi için alt-doğrusal ölçeklenir |
 | `similarity` | `"cosine"` | `"cosine"` (gerçek değerli) veya `"minmax"` (yalnızca negatif olmayan öznitelikler) |
-| `aggregate` | `"centroid"` | `"centroid"` (K'nın ortalaması) veya `"nearest"` (en benzer bilinen belge; adaya her yinelemede k şanstan en iyisini verir, bu yüzden puanları aynı yazar yönünde yanlı kılar — aynı ayarda kalibre edin) |
-| `seed` | 42 | RNG seed değeri (öznitelik + sahte yazar örnekleme) |
+| `aggregate` | `"single"` | Birden çok bilinen belge varsa: `"single"` (her yinelemede rastgele çekilen bir belge), `"centroid"` (ortalamaları) veya `"nearest"` (en benzer olanı). Son ikisi puanı bilinen belge sayısına göre kaydırır ve `UserWarning` verir |
+| `seed` | 42 | RNG seed değeri (öznitelik, sahte yazar ve bilinen belge örnekleme) |
 
 ### Berabere durumlar
 
@@ -58,7 +78,7 @@ Berabere durumlar **sahte yazarlar lehine** bozulur (katı `>`). Q, K'ya ve bir 
 
 ### İki uygulama
 
-`bitig.forensic.GeneralImpostors` (bu sayfa), Q'yu sizin oluşturduğunuz öznitelik matrislerindeki tek tek sahte yazar **belgeleriyle** karşılaştırır. `bitig run` (`kind: verify`) ve Adli Laboratuvar Vakaları tarafından kullanılan `bitig.methods.imposters.GeneralImposters` ise kendi MFW uzayını kurar ve Q'yu yazar **merkezleriyle** karşılaştırır. İkisi de varsayılan olarak her yinelemede `ceil(sqrt(havuz))` sahte yazar örnekler ve [0, 1] aralığında kalibre edilmemiş bir kazanma oranı döndürür — bunu şans düzeyine göre okuyun, asla olabilirlik oranı olarak değil. Yalnızca derlem düzeyindeki uygulama `chance` (= `1/(1+m)`) değerini ve bir `verified` bayrağını raporlar; `threshold` varsayılan olarak şans ile 1'in ortasıdır ve şans düzeyini aşmalıdır (daha düşük bir değer `ValueError` verir). Puanları farklıdır; bir eşleşme testi, belirsiz olmayan durumlarda aynı sonuca vardıklarını denetler.
+`bitig.forensic.GeneralImpostors` (bu sayfa), Q'yu sizin oluşturduğunuz öznitelik matrislerindeki tek tek sahte yazar **belgeleriyle** karşılaştırır. `bitig run` (`kind: verify`) ve Adli Laboratuvar Vakaları tarafından kullanılan `bitig.methods.imposters.GeneralImposters` ise kendi MFW uzayını kurar ve Q'yu yazar **merkezleriyle** karşılaştırır. İkisi de varsayılan olarak her yinelemede `ceil(sqrt(havuz))` sahte yazar örnekler ve [0, 1] aralığında kalibre edilmemiş bir kazanma oranı döndürür — bunu şans düzeyine göre okuyun, asla olabilirlik oranı olarak değil. İkisi de `chance` (= `1/(1+m)`) değerini raporlar. Yalnızca derlem düzeyindeki uygulamada bir `verified` bayrağı vardır; `threshold` varsayılan olarak şans ile 1'in ortasıdır ve şans düzeyini aşmalıdır (daha düşük bir değer `ValueError` verir). Puanları farklıdır; bir eşleşme testi, belirsiz olmayan durumlarda aynı sonuca vardıklarını denetler.
 
 Derlem düzeyindeki uygulamada bir yinelemenin bütün merkezleri aynı sayıda belgeden kurulur. Yazarların eğitim belgesi sayıları farklıysa her yineleme, aday ve örneklenen her sahte yazar için, aralarındaki en küçük belge sayısı kadar belge çeker; `cosine` uzaklığını da çekilen belgelerin ortalamasından ölçer. Uygulama bu durumda bir `UserWarning` verir ve sonuca iki değer ekler: `training_documents_per_author` (belge sayıları) ve `documents_drawn_per_author` (yinelemeler boyunca `min` ve `max`; çünkü sayı, hangi sahte yazarların örneklendiğine bağlıdır). Dışarıda kalan belgeler testin gücünü azaltır, özellikle bir yazarın tek belgesi olduğunda. Fransızca, Almanca ve İspanyolca romanlardan 1500 sözcüklük parçalarla, dört sahte yazar ve `burrows` ile gerçek yazar, yazar başına dört belgeyle 240 denemenin 143'ünde, aday için sekiz ve her sahte yazar için bir belgeyle 240 denemenin 39'unda doğrulandı. Her yazar için birkaç belge sağlayın.
 

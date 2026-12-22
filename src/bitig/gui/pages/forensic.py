@@ -275,6 +275,11 @@ def forensic_page() -> None:
             if curve is not None:
                 values = ", ".join(f"{a:.2f}" for a in curve)
                 lines.append(f"- **`accuracy_curve`** (one value per round): `{values}`")
+            if verifier_kind == "impostors":
+                lines.append(
+                    "\n_`chance` is the average score of unrelated texts, not a limit; single "
+                    "scores vary around it. The score is not a likelihood ratio._"
+                )
             output.set_content("\n".join(lines) or "_(no scalar output)_")
 
         verify_btn.on_click(do_verify)

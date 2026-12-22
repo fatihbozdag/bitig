@@ -574,6 +574,7 @@ def test_impostors_page_gives_the_same_result_as_the_api(
         for key, value in expected.values.items():
             if isinstance(value, float):
                 assert f"**`{key}`**: `{value}`" in _texts(user)
+        assert "`chance` is the average score of unrelated texts" in _texts(user)
 
     _drive(scenario)
     assert threads and threads[0] is not threading.main_thread()

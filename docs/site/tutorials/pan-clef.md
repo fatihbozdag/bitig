@@ -188,6 +188,11 @@ mean score (non-target):    0.101
 Every same-author trial wins all 100 iterations; the synthetic authors are far easier
 to tell apart than real PAN data.
 
+Each trial here has one known document. With several, `GeneralImpostors` compares the
+questioned text with one of them, drawn at random, in each iteration. Scores then become less
+extreme, so calibrate on trials with the same number of known documents as the case. See
+[Verification](../forensic/verification.md#general-impostors).
+
 ## 5. Calibrate
 
 Raw GI scores are discrimination-shaped but not probabilities. Calibrate on a held-out
