@@ -2,6 +2,8 @@
 # UPOS filter: ['ADP', 'AUX', 'CCONJ', 'DET', 'PART', 'PRON', 'SCONJ']
 # Source treebank(s): UD_Turkish-BOUN
 # Generated: 2026-04-19 by scripts/regenerate_function_words.py @ de0a50f
+# Edited by hand afterwards, so a regenerated file will differ: removed one misspelling of 'bir'
+# (i + combining dot above, from lower-casing 'BİR'), which took every count away from 'bir'.
 
 bir
 ve
@@ -196,7 +198,6 @@ neyi
 neden
 kendinizi
 hepsini
-bi̇r
 yız
 sem
 kimse

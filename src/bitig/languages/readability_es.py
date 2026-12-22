@@ -4,23 +4,35 @@ Fernández-Huerta, J. (1959). Medidas sencillas de lecturabilidad. Consigna, 214
 Szigriszt-Pazos, F. (1992). Sistemas predictivos de legibilidad del mensaje escrito: fórmula de
 perspicuidad. PhD thesis, Universidad Complutense de Madrid. (a.k.a. INFLESZ)
 
-Syllable counting: count of vowel groups (1+ consecutive vowel characters). This is a standard
-approximation sufficient for readability-formula inputs.
+Syllables are counted per vowel group by the orthographic rules: a, e and o are each a syllable,
+unaccented i and u join their neighbours, and í or ú next to a, e or o is a syllable of its own.
+``tests/languages/test_results_lang_syllables_es.py`` records the accuracy on a gold list.
 """
 
 from __future__ import annotations
 
 import re
 
-_SPANISH_VOWELS = "aeiouáéíóúüAEIOUÁÉÍÓÚÜ"
+_SPANISH_VOWELS = "aeiouáéíóúü"
 _WORD_RE = re.compile(r"[^\W\d_]+", flags=re.UNICODE)
 _SENTENCE_RE = re.compile(r"[.!?…]+")
 _VOWEL_GROUP_RE = re.compile(f"[{_SPANISH_VOWELS}]+")
+_SILENT_U_RE = re.compile(r"(?<=[qg])u(?=[eiéí])")
+_VOCALIC_Y_RE = re.compile(f"y(?![{_SPANISH_VOWELS}])")
+# The vowels that head a syllable within a group: strong ones, and í/ú beside a strong one.
+_NUCLEUS_RE = re.compile(r"[aeoáéó]|[íú](?=[aeoáéó])|(?<=[aeoáéó])[íú]")
 
 
 def count_syllables_es(word: str) -> int:
-    """Count Spanish syllables (vowel groups)."""
-    return len(_VOWEL_GROUP_RE.findall(word))
+    """Count Spanish syllables: diphthongs count once, hiatuses twice.
+
+    The *u* of *que, qui, gue, gui* is silent (*ü* is not), and *y* is a vowel unless one
+    follows it (*y*, *rey*, but *mayo*). Known limits: *h* always separates vowels, so
+    *prohibir* counts three, and doubled *ii* counts once.
+    """
+    w = _VOCALIC_Y_RE.sub("i", _SILENT_U_RE.sub("", word.lower()))
+    # A group without a strong vowel (sin, viuda, lingüística) is a single syllable.
+    return sum(max(1, len(_NUCLEUS_RE.findall(group))) for group in _VOWEL_GROUP_RE.findall(w))
 
 
 def _words(text: str) -> list[str]:
