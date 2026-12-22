@@ -33,6 +33,8 @@ _FEATURES = {
 _METHODS_NEEDING_GROUP_BY = ("delta", "zeta", "classify", "bayesian")
 # These work on the corpus directly and never read a feature matrix.
 _METHODS_NOT_USING_FEATURE = ("consensus", "zeta")
+# Features that count words; the only ones here with a case setting.
+_WORD_COUNT_FEATURES = ("mfw", "word_ngram")
 
 # Method-kind → {variant_id: label}. Consensus / classify / bayesian have no
 # user-facing variants in the runner today, so they map to {} and the variant
@@ -117,6 +119,9 @@ def study_page() -> None:
             ngram_n_input = ui.number(label="n (n-gram length)", value=3, min=1, max=6).classes(
                 "w-32"
             )
+            ignore_case_switch = ui.switch("Ignore case (lowercase)", value=True).tooltip(
+                "Count 'The' and 'the' as the same word, as the command-line methods do."
+            )
             n_clusters_input = ui.number(
                 label="n_clusters (cluster)", value=2, min=2, max=20
             ).classes("w-40")
@@ -131,7 +136,11 @@ def study_page() -> None:
             top_k_input = ui.number(label="top_k (zeta)", value=20, min=5, max=200).classes("w-32")
 
         def _refresh_visibility() -> None:
-            feature_select.set_visibility(method_select.value not in _METHODS_NOT_USING_FEATURE)
+            uses_feature = method_select.value not in _METHODS_NOT_USING_FEATURE
+            feature_select.set_visibility(uses_feature)
+            ignore_case_switch.set_visibility(
+                uses_feature and feature_select.value in _WORD_COUNT_FEATURES
+            )
             perplexity_input.set_visibility(
                 method_select.value == "reduce" and variant_select.value == "tsne"
             )
@@ -142,6 +151,7 @@ def study_page() -> None:
 
         method_select.on_value_change(lambda _e: _on_method_change())
         variant_select.on_value_change(lambda _e: _refresh_visibility())
+        feature_select.on_value_change(lambda _e: _refresh_visibility())
         _refresh_visibility()
 
         group_by_input = ui.input(
@@ -204,6 +214,9 @@ def study_page() -> None:
                 feat_params["n"] = int(required_number(top_n_input, "MFW n"))
             elif uses_feature and feat_type in ("char_ngram", "word_ngram"):
                 feat_params["n"] = int(required_number(ngram_n_input, "n-gram length"))
+            if uses_feature and feat_type in _WORD_COUNT_FEATURES:
+                # Written out: the extractors keep case apart unless told otherwise.
+                feat_params["lowercase"] = bool(ignore_case_switch.value)
 
             if method_kind == "bayesian" and feat_type in ("mfw", "char_ngram", "word_ngram"):
                 # The Bayesian attributor models counts; MFW defaults to z-scores,

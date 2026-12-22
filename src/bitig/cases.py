@@ -58,6 +58,7 @@ from bitig.recipes import (
     Mode,
     derive_mode,
     is_custom,
+    new_case_overrides,
     recipe_mode,
     resolve_recipe,
 )
@@ -503,7 +504,32 @@ class Case:
         ``root`` is the *parent* directory (e.g. ``~/.bitig/cases/``); the
         case dir itself is ``root / id``. Raises :class:`CaseError` if the
         case directory already exists, to prevent silent overwrites.
+
+        The current settings for new cases (``lowercase: true``, see
+        :func:`bitig.recipes.new_case_overrides`) are stored in the overrides,
+        so later releases resolve this case to the same study.
         """
+        return cls._create(
+            root,
+            id=id,
+            title=title,
+            examiner=examiner,
+            recipe=recipe,
+            overrides=new_case_overrides(recipe, overrides),
+        )
+
+    @classmethod
+    def _create(
+        cls,
+        root: Path,
+        *,
+        id: str,
+        title: str,
+        examiner: str,
+        recipe: str,
+        overrides: dict[str, Any],
+    ) -> Case:
+        """:meth:`create` with ``overrides`` stored exactly as given."""
         root = Path(root)
         _validate_case_id(id)  # reject traversal ids before touching the filesystem (P1.3)
         case_dir = root / id
@@ -513,7 +539,6 @@ class Case:
         # Determine mode up-front. For named recipes, ``recipe_mode`` is
         # purely declarative; for ``custom`` it has to derive from the
         # resolved study (which the caller supplies via ``overrides``).
-        overrides = overrides or {}
         if is_custom(recipe):
             resolved = resolve_recipe(recipe, overrides)
             mode = recipe_mode(recipe, study=resolved)
@@ -980,14 +1005,18 @@ class Case:
     ) -> None:
         """Switch recipes (spec §3 confirmation dialog lives in the GUI).
 
-        Resets ``overrides``, re-derives ``mode``, regenerates study.yaml.
+        Resets ``overrides``, re-derives ``mode``, regenerates study.yaml. The
+        case gets the settings of a new case, so one made before word counts
+        ignored case starts to do so here, also when ``new_recipe`` is the
+        recipe it has. A ``custom`` study is stored as passed.
+
         Raises if the Case is signed. A rejected recipe or study leaves the
         Case unchanged.
         """
         self._require_unsigned("change recipe")
         with self._settings_rollback():
             self.record.recipe = new_recipe
-            self.record.overrides = dict(overrides or {})
+            self.record.overrides = new_case_overrides(new_recipe, overrides)
             if is_custom(new_recipe):
                 self.record.mode = recipe_mode(new_recipe, study=self.resolved_study_dict())
             else:
@@ -1557,7 +1586,9 @@ def fork_case(
     """Clone an existing Case into an unsigned descendant (spec §6).
 
     Evidence files and the control-corpus reference carry over, as do the
-    recipe and overrides. Runs, report draft, and the signed state do not.
+    recipe and overrides, unchanged: a fork of a case that keeps upper and
+    lower case apart does so too, and gives the parent's results on the same
+    evidence. Runs, report draft, and the signed state do not carry over.
     The new Case is created under ``cases_root`` (defaults to the parent of
     ``src_dir``, mirroring the source layout) and is freshly hashed.
 
@@ -1602,7 +1633,8 @@ def fork_case(
     if source.record.forked_from is not None:
         forked_from["forked_from"] = source.record.forked_from
 
-    forked = Case.create(
+    # Not Case.create: it would add the settings of new cases to an older parent's.
+    forked = Case._create(
         cases_root,
         id=new_id,
         title=title if title is not None else f"{source.record.title} (fork of {source.record.id})",

@@ -48,6 +48,9 @@ class ParamField:
     options: tuple[str, ...] | None = None
     help: str | None = None
     minimum: int | None = None
+    # For a setting that older cases do not hold: the value in force without it.
+    # The drawer shows this and does not write it back unchanged.
+    unset: Any = None
 
 
 @dataclass(frozen=True)
@@ -72,13 +75,31 @@ class Recipe:
 # Recipe definitions (spec §3 table)
 # ---------------------------------------------------------------------------
 
+# These entries are frozen: a stored case holds only a recipe id and overrides,
+# so whatever it leaves out is read from here each time it is loaded. A changed
+# value would change the study and break the seal of every existing case. What
+# new cases do differently belongs in ``new_case_overrides``.
+
 _MFW_FEATURE: dict[str, Any] = {
     "id": "mfw",
     "type": "mfw",
     "n": 500,
 }
 
+_IGNORE_CASE_HELP = "Count 'The' and 'the' as the same word (lowercase)."
+
 _DELTA_OPTIONS = ("burrows", "cosine", "eder", "eder_simple", "argamon_linear", "quadratic")
+
+
+# Cases from before the setting was stored keep the extractor's default: case counts.
+_IGNORE_CASE_FIELD = ParamField(
+    "Ignore case",
+    "bool",
+    True,
+    "features[mfw].lowercase",
+    help=_IGNORE_CASE_HELP,
+    unset=False,
+)
 
 
 _IMPOSTERS_LR = Recipe(
@@ -115,6 +136,15 @@ _IMPOSTERS_LR = Recipe(
             "methods[verify].mfw_n",
             help="Number of most-frequent words to retain.",
             minimum=1,
+        ),
+        # General Impostors builds its own word list and has always folded case.
+        ParamField(
+            "Ignore case",
+            "bool",
+            True,
+            "methods[verify].lowercase",
+            help=_IGNORE_CASE_HELP,
+            unset=True,
         ),
         ParamField(
             "Iterations",
@@ -153,6 +183,7 @@ _DELTA_ATTRIBUTION = Recipe(
     ),
     param_schema=(
         ParamField("MFW size", "int", 500, "features[mfw].n", minimum=1),
+        _IGNORE_CASE_FIELD,
         ParamField(
             "Variant",
             "select",
@@ -196,6 +227,7 @@ _EXPLORATION = Recipe(
     ),
     param_schema=(
         ParamField("MFW size", "int", 500, "features[mfw].n", minimum=1),
+        _IGNORE_CASE_FIELD,
         ParamField(
             "Reduction",
             "select",
@@ -285,6 +317,51 @@ def is_custom(recipe_id: str) -> bool:
 # ---------------------------------------------------------------------------
 
 
+def _get_recipe(recipe_id: str) -> Recipe:
+    if recipe_id not in RECIPES:
+        raise KeyError(
+            f"Unknown recipe {recipe_id!r}. Known: {sorted(RECIPES)} or {CUSTOM_RECIPE_ID!r}."
+        )
+    return RECIPES[recipe_id]
+
+
+# Feature types that count words and keep upper case apart unless told otherwise.
+_WORD_COUNT_FEATURES = frozenset({"mfw", "word_ngram"})
+
+
+def new_case_overrides(recipe_id: str, overrides: dict[str, Any] | None = None) -> dict[str, Any]:
+    """The overrides to store in a case that takes up ``recipe_id`` now.
+
+    New cases count words case-insensitively, like the command-line methods.
+    That is stored in the case as ``lowercase: true`` rather than changed in the
+    recipe, because recipes are resolved each time a case is loaded: a case
+    stored without the setting must keep the study it was run and signed with.
+
+    Only lists that ``overrides`` leaves out are filled in; ``features`` or
+    ``methods`` passed by the caller are stored as they are, and so is
+    everything of a ``"custom"`` study.
+    """
+    out: dict[str, Any] = {}
+    if not is_custom(recipe_id):
+        recipe = _get_recipe(recipe_id)
+        features = [
+            {**f, "lowercase": True} if f["type"] in _WORD_COUNT_FEATURES else dict(f)
+            for f in recipe.default_features
+        ]
+        # General Impostors ignores the feature and makes its own word list. It
+        # folds case by default; written out so that the study says so.
+        methods = [
+            {**m, "lowercase": True} if m["kind"] == "verify" else dict(m)
+            for m in recipe.default_methods
+        ]
+        if features != list(recipe.default_features):
+            out["features"] = features
+        if methods != list(recipe.default_methods):
+            out["methods"] = methods
+    out.update(overrides or {})
+    return copy.deepcopy(out)
+
+
 def resolve_recipe(
     recipe_id: str,
     overrides: dict[str, Any] | None = None,
@@ -304,6 +381,10 @@ def resolve_recipe(
     the ``features`` and ``methods`` lists, because the YAML editor under the
     Custom tile already produces complete lists.
 
+    What ``overrides`` leaves out gets the recipe's frozen values, under which
+    ``mfw`` keeps upper and lower case apart. For the settings a new case
+    starts with, pass ``new_case_overrides(recipe_id)``.
+
     Raises ``KeyError`` if ``recipe_id`` is unknown and not ``"custom"``.
     Calling with ``recipe_id == "custom"`` returns a copy of ``overrides``
     with ``corpus`` filled in if missing. For every recipe, ``name`` and
@@ -314,11 +395,7 @@ def resolve_recipe(
     if is_custom(recipe_id):
         base: dict[str, Any] = dict(overrides)
     else:
-        if recipe_id not in RECIPES:
-            raise KeyError(
-                f"Unknown recipe {recipe_id!r}. Known: {sorted(RECIPES)} or {CUSTOM_RECIPE_ID!r}."
-            )
-        recipe = RECIPES[recipe_id]
+        recipe = _get_recipe(recipe_id)
         base = {
             "features": [dict(f) for f in recipe.default_features],
             "methods": [dict(m) for m in recipe.default_methods],
@@ -537,6 +614,7 @@ __all__ = [
     "apply_param_target",
     "derive_mode",
     "is_custom",
+    "new_case_overrides",
     "read_param_target",
     "recipe_mode",
     "resolve_recipe",
