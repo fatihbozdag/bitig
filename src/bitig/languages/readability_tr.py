@@ -5,8 +5,8 @@ Bezirci, B., & Yılmaz, A. E. (2010). Metinlerin okunabilirliğinin ölçülmesi
 kütüphanesi ve Türkçe için yeni bir okunabilirlik ölçütü. Dokuz Eylül Üniversitesi Mühendislik
 Fakültesi Fen ve Mühendislik Dergisi, 12(3), 49-62.
 
-Turkish syllables are counted by vowel nuclei. Vowel set: {a, e, ı, i, o, ö, u, ü} and their
-uppercase forms. Sentence boundaries are `[.!?…]+`.
+Turkish syllables are counted by vowel nuclei. Vowel set: {a, e, ı, i, o, ö, u, ü}, the
+circumflex vowels {â, î, û} of older and loan spellings, and their uppercase forms. Sentence boundaries are `[.!?…]+`.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from __future__ import annotations
 import re
 from math import sqrt
 
-_TURKISH_VOWELS = set("aeıioöuüAEIİOÖUÜ")
+_TURKISH_VOWELS = set("aeıioöuüâîûAEIİOÖUÜÂÎÛ")
 _WORD_RE = re.compile(r"[^\W\d_]+", flags=re.UNICODE)
 _SENTENCE_RE = re.compile(r"[.!?…]+")
 
@@ -55,8 +55,9 @@ def bezirci_yilmaz(text: str) -> float:
 
         score = sqrt(avg_words_per_sentence * (h3*0.84 + h4*1.5 + h5*3.5 + h6*26.25))
 
-    where `h_k` is the fraction of words with `k` syllables (words with ≥7 syllables are binned
-    with 6-syllable words for weighting purposes). Higher = harder to read.
+    where `h_k` is the average number of `k`-syllable words per sentence, and `h6` counts words
+    with six or more syllables (the paper's H3 to H6, eq. 9). The paper reads the score as a
+    school grade; its average text scores about 9. Higher = harder to read.
     """
     words = _words(text)
     if not words:
@@ -72,10 +73,10 @@ def bezirci_yilmaz(text: str) -> float:
         elif syl in counts:
             counts[syl] += 1
 
-    h3 = counts[3] / n_words
-    h4 = counts[4] / n_words
-    h5 = counts[5] / n_words
-    h6 = counts[6] / n_words
+    h3 = counts[3] / n_sentences
+    h4 = counts[4] / n_sentences
+    h5 = counts[5] / n_sentences
+    h6 = counts[6] / n_sentences
 
     avg_wps = n_words / n_sentences
     weighted = h3 * 0.84 + h4 * 1.5 + h5 * 3.5 + h6 * 26.25

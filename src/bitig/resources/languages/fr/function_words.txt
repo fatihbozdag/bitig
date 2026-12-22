@@ -2,6 +2,10 @@
 # UPOS filter: ['ADP', 'AUX', 'CCONJ', 'DET', 'PART', 'PRON', 'SCONJ']
 # Source treebank(s): UD_French-GSD
 # Generated: 2026-04-19 by scripts/regenerate_function_words.py @ de0a50f
+# The contractions at the end were added by hand: the treebank splits them (au = à + le),
+# so counting its tokens never finds them. ne, n' and t' were missing and added by hand too.
+# Removed by hand: 18 entries that no text token can match, because the word tokeniser splits at
+# hyphens and full stops (such as celui-ci, -t-il, av.).
 
 de
 le
@@ -121,23 +125,17 @@ ayant
 ma
 m'
 tous
--t-il
 aucune
 votre
 avaient
-lui-même
-celui-ci
 seront
 serait
 me
--il
-c'est-à-dire
 toute
 lorsqu'
 moi
 celles
 ça
-celle-ci
 mes
 sommes
 toutes
@@ -150,41 +148,30 @@ ait
 lesquels
 derrière
 voire
--ce
 lesquelles
-ceux-ci
 ceci
 soient
 quoi
-elle-même
 différents
--ils
 auraient
 via
-av.
 divers
--vous
 fit
--t-elle
 personne
--elle
 outre
 tu
 envers
-eux-mêmes
 quel
 font
 différentes
 puisqu'
 seraient
--on
 telle
 quelqu'un
 quelle
 sauf
 êtes
 chacune
-celles-ci
 faisant
 aura
 l
@@ -198,8 +185,20 @@ hors
 avais
 avions
 ton
--je
 uns
 jusque
 aient
 avez
+
+# Contractions with à and de, and the clitics ne, n', t', added by hand
+au
+aux
+auquel
+auxquels
+auxquelles
+duquel
+desquels
+desquelles
+ne
+n'
+t'

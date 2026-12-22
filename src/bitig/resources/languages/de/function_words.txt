@@ -2,6 +2,8 @@
 # UPOS filter: ['ADP', 'AUX', 'CCONJ', 'DET', 'PART', 'PRON', 'SCONJ']
 # Source treebank(s): UD_German-GSD
 # Generated: 2026-04-19 by scripts/regenerate_function_words.py @ de0a50f
+# The contractions at the end were added by hand: the treebank splits them (im = in + dem),
+# so counting its tokens never finds them. Removed by hand: English 'the' and 'and'.
 
 der
 die
@@ -102,7 +104,6 @@ andere
 einige
 wegen
 mich
-the
 deren
 sei
 mehrere
@@ -167,7 +168,6 @@ pro
 muß
 etwas
 hinter
-and
 meiner
 mussten
 jeden
@@ -203,3 +203,12 @@ jedoch
 außerhalb
 weder
 noch
+
+# Contractions of preposition + article, added by hand
+im
+am
+zum
+zur
+vom
+beim
+ins
