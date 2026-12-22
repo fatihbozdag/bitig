@@ -12,6 +12,7 @@ Output: examples/turkish_seyfettin/corpus/<slugified-title>.txt
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import re
 import sys
@@ -64,6 +65,8 @@ _EXT_LINK_RE = re.compile(r"\[https?://\S+\s+([^\]]+)\]|\[https?://\S+\]")
 _HEADER_RE = re.compile(r"^=+\s*(.*?)\s*=+$", re.MULTILINE)
 _BOLD_ITALIC_RE = re.compile(r"'{2,5}")
 _NEWLINES_RE = re.compile(r"\n{3,}")
+# Two entities are mistyped in the transcriptions, so ``html.unescape`` cannot read them.
+_BROKEN_ENTITIES = {"&mdas;": "&mdash;", "Akk'acirc;": "Akk&acirc;"}
 # Lines that survived the link strip and turn out to be unbracketed namespace
 # declarations (e.g. ``Kategori:Ömer Seyfettin hikayeleri`` at end of file).
 _BARE_NAMESPACE_LINE_RE = re.compile(
@@ -73,7 +76,7 @@ _BARE_NAMESPACE_LINE_RE = re.compile(
 
 
 def _strip_wiki(text: str) -> str:
-    """Drop wiki markup. Iterates a few times to handle nested templates."""
+    """Drop wiki markup and decode HTML entities. Loops over nested templates."""
     prev = None
     while prev != text:
         prev = text
@@ -87,6 +90,10 @@ def _strip_wiki(text: str) -> str:
     text = _HEADER_RE.sub(r"\1", text)
     text = _BOLD_ITALIC_RE.sub("", text)
     text = _NEWLINES_RE.sub("\n\n", text)
+    # Last, so that an escaped ``&lt;`` is not taken for a tag.
+    for broken, entity in _BROKEN_ENTITIES.items():
+        text = text.replace(broken, entity)
+    text = html.unescape(text)
     return text.strip()
 
 

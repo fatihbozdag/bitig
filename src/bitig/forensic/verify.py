@@ -29,7 +29,7 @@ from bitig.features import FeatureMatrix
 from bitig.result import Result
 
 Similarity = Literal["cosine", "minmax"]
-Aggregate = Literal["centroid", "nearest"]
+Aggregate = Literal["single", "centroid", "nearest"]
 
 
 class GeneralImpostors:
@@ -64,15 +64,24 @@ class GeneralImpostors:
         - ``minmax``: sum(min(u, v)) / sum(max(u, v)); Koppel et al.'s MinMax similarity,
           which requires non-negative features (e.g., raw relative frequencies). Raises if
           any feature in Q/known/impostors is negative.
-    aggregate : {"centroid", "nearest"}
-        How to build a single comparison point from the candidate's known documents:
+    aggregate : {"single", "centroid", "nearest"}
+        What Q is compared with when the candidate has several known documents. With one
+        known document the three settings give the same score.
 
-        - ``centroid``: compare Q to the mean vector of the known samples (simple, standard).
-        - ``nearest``: compare Q to the nearest known sample in the projected subspace.
-          This gives the candidate its best of k chances per iteration, so it biases the
-          score toward same-author (anti-conservative); calibrate under the same setting.
+        - ``single``: one known document, drawn at random in each iteration. Impostors are
+          single documents too, so the number of known documents does not decide the score.
+        - ``centroid``: the mean vector of the known documents. A mean is less noisy than a
+          single document, so the score depends on the number of known documents whoever
+          wrote Q.
+        - ``nearest``: the known document most similar to Q in the projected subspace. This
+          gives the candidate its best of k chances per iteration, so it biases the score
+          toward same-author.
+
+        ``centroid`` and ``nearest`` give a ``UserWarning`` with several known documents;
+        calibrate them on trials with the same number of known documents.
     seed : int
-        Seed for the numpy random generator used to sample features and impostors.
+        Seed for the numpy random generator used to sample features, impostors and (with
+        several known documents and ``aggregate="single"``) known documents.
 
     Examples
     --------
@@ -90,7 +99,7 @@ class GeneralImpostors:
         feature_subsample_rate: float = 0.5,
         impostor_sample_size: int | None = None,
         similarity: Similarity = "cosine",
-        aggregate: Aggregate = "centroid",
+        aggregate: Aggregate = "single",
         seed: int = 42,
     ) -> None:
         if n_iterations < 1:
@@ -101,7 +110,7 @@ class GeneralImpostors:
             raise ValueError("impostor_sample_size must be >= 1 (or None for default)")
         if similarity not in ("cosine", "minmax"):
             raise ValueError(f"unknown similarity {similarity!r}")
-        if aggregate not in ("centroid", "nearest"):
+        if aggregate not in ("single", "centroid", "nearest"):
             raise ValueError(f"unknown aggregate {aggregate!r}")
 
         self.n_iterations = int(n_iterations)
@@ -135,6 +144,12 @@ class GeneralImpostors:
         Result
             With ``values["score"]`` in [0, 1] (higher = more likely same author),
             ``values["wins"]`` raw iteration-win count, and sampling counts in ``params``.
+            ``values["chance"]`` is ``1 / (1 + impostor_sample_size)``, the average score
+            without any authorship signal when the known and the impostor documents are about
+            equally long and the impostors resemble Q as much as the candidate does. On
+            relative frequencies, longer known documents push the score up and shorter ones
+            push it down. It is left out for ``centroid`` and ``nearest`` with
+            several known documents, where it does not hold.
 
         Notes
         -----
@@ -150,10 +165,22 @@ class GeneralImpostors:
         i_pool = impostors.X
 
         n_features = q.shape[0]
+        n_known = k.shape[0]
         n_impostors = i_pool.shape[0]
         k_per_iter = max(1, round(self.feature_subsample_rate * n_features))
         m_per_iter = self.impostor_sample_size or max(1, int(np.ceil(np.sqrt(n_impostors))))
         m_per_iter = min(m_per_iter, n_impostors)
+
+        comparable = self.aggregate == "single" or n_known == 1
+        if not comparable:
+            warnings.warn(
+                f"aggregate={self.aggregate!r} with {n_known} known documents: the questioned "
+                "document is compared with single impostor documents, so the score depends on "
+                "the number of known documents whoever wrote it; use aggregate='single', or "
+                "calibrate on trials with the same number of known documents",
+                UserWarning,
+                stacklevel=2,
+            )
 
         rng = np.random.default_rng(self.seed)
         wins = 0
@@ -163,6 +190,8 @@ class GeneralImpostors:
 
             q_proj = q[feat_idx]
             k_proj = k[:, feat_idx]
+            if self.aggregate == "single" and n_known > 1:
+                k_proj = k_proj[[rng.integers(n_known)]]
             i_proj = i_pool[imp_idx][:, feat_idx]
 
             sim_k = self._similarity_to_candidate(q_proj, k_proj)
@@ -185,11 +214,12 @@ class GeneralImpostors:
                 "aggregate": self.aggregate,
                 "seed": self.seed,
                 "n_features": n_features,
-                "n_known": int(known.X.shape[0]),
+                "n_known": n_known,
                 "n_impostors": n_impostors,
             },
             values={
                 "score": float(score),
+                **({"chance": 1.0 / (1 + m_per_iter)} if comparable else {}),
                 "wins": int(wins),
                 "total_iterations": self.n_iterations,
                 "questioned_id": questioned.document_ids[0],
@@ -262,7 +292,7 @@ class GeneralImpostors:
     def _similarity_to_candidate(self, q: np.ndarray, k: np.ndarray) -> float:
         if self.aggregate == "centroid":
             return self._pairwise(q, k.mean(axis=0))
-        # "nearest": the maximum similarity across known samples
+        # "nearest": the maximum similarity across known samples ("single" passes one row)
         return float(self._similarity_to_many(q, k).max(initial=-np.inf))
 
     def _similarity_to_many(self, q: np.ndarray, others: np.ndarray) -> np.ndarray:

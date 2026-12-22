@@ -60,7 +60,19 @@ def test_every_entry_is_unique_and_reachable(language: str) -> None:
 def test_list_sizes() -> None:
     # 200 generated entries each (en: 188 by hand), changed as the file headers say.
     sizes = {lang: len(_load_bundled_list(lang)) for lang in ("en", "tr", "de", "es", "fr")}
-    assert sizes == {"en": 188, "tr": 199, "de": 205, "es": 202, "fr": 193}
+    assert sizes == {"en": 188, "tr": 151, "de": 205, "es": 202, "fr": 193}
+
+
+def test_turkish_list_has_words_not_suffixes() -> None:
+    # The treebank splits "güzeldi" and "öğretmenim"; its fragments are not words of a text.
+    fragments = """du dı ken tı di dır ti sa dir ydi tu dum tir ydı se tur dur tır mış tü muş tım miş
+        duk tim dim lı dım sanız li kü yken sak yse seniz dik dık ydü yım tik dür kiler ydu sam dü
+        acaktı yız sem tum"""
+    assert len(fragments.split()) == 49
+    words = _load_bundled_list("tr")
+    assert not set(fragments.split()) & set(words)
+    assert {"mi", "mı", "mu", "mü"} <= set(words)
+    assert _counts("Dik yokuşta durdu. Gördün mü?", "tr") == {"mü": 1.0}
 
 
 def test_german_list_has_no_english_words() -> None:

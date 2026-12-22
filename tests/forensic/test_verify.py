@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 import pytest
 
@@ -176,6 +178,7 @@ class TestGeneralImpostorsInputValidation:
 
 
 class TestGeneralImpostorsAggregateAndSimilarity:
+    @pytest.mark.filterwarnings("ignore:aggregate=:UserWarning")
     def test_centroid_and_nearest_both_discriminate(self) -> None:
         q_same, known, q_diff, impostors = _synthetic_universe(seed=10)
         for aggregate in ("centroid", "nearest"):
@@ -198,3 +201,60 @@ class TestGeneralImpostorsAggregateAndSimilarity:
         score_same = gi.verify(questioned=q_same, known=known, impostors=impostors).values["score"]
         score_diff = gi.verify(questioned=q_diff, known=known, impostors=impostors).values["score"]
         assert score_same > score_diff
+
+    @pytest.mark.parametrize("aggregate", ["single", "centroid", "nearest"])
+    def test_one_known_document_scores_the_same_under_every_aggregate(self, aggregate: str) -> None:
+        q, known, _, impostors = _synthetic_universe(seed=5, n_known=1)
+        gi = GeneralImpostors(aggregate=aggregate, seed=1)  # type: ignore[arg-type]
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            values = gi.verify(questioned=q, known=known, impostors=impostors).values
+        # The score from before known documents were sampled: no extra random number is drawn.
+        assert values["score"] == 0.84
+        assert values["chance"] == pytest.approx(1 / 6)
+
+
+class TestNumberOfKnownDocuments:
+    """Without author differences the score stays at chance for any number of known documents."""
+
+    @staticmethod
+    def _mean_score(n_known: int, similarity: str, *, zscore: bool) -> tuple[float, float]:
+        profile = 1 / np.arange(1, 201) ** 1.05
+        scores = []
+        for seed in range(150):
+            rng = np.random.default_rng(seed)
+            X = rng.multinomial(1000, profile / profile.sum(), size=n_known + 17) / 1000
+            if zscore:
+                sd = X.std(axis=0)
+                X = (X - X.mean(axis=0)) / np.where(sd == 0, 1, sd)
+            names = [f"f{i}" for i in range(200)]
+            values = (
+                GeneralImpostors(n_iterations=50, similarity=similarity, seed=seed)  # type: ignore[arg-type]
+                .verify(
+                    questioned=_make_fm(X[:1], ["Q"], names),
+                    known=_make_fm(X[17:], [f"K{i}" for i in range(n_known)], names),
+                    impostors=_make_fm(X[1:17], [f"I{i}" for i in range(16)], names),
+                )
+                .values
+            )
+            scores.append(values["score"])
+        return float(np.mean(scores)), values["chance"]
+
+    @pytest.mark.parametrize("n_known", [4, 8])
+    @pytest.mark.parametrize(
+        ("similarity", "zscore"), [("cosine", True), ("cosine", False), ("minmax", False)]
+    )
+    def test_unrelated_texts_score_chance(
+        self, n_known: int, similarity: str, zscore: bool
+    ) -> None:
+        mean, chance = self._mean_score(n_known, similarity, zscore=zscore)
+        assert chance == pytest.approx(0.2)
+        assert mean == pytest.approx(chance, abs=0.04)
+
+    @pytest.mark.parametrize("aggregate", ["centroid", "nearest"])
+    def test_other_aggregates_warn_and_report_no_chance(self, aggregate: str) -> None:
+        q, known, _, impostors = _synthetic_universe(seed=4)
+        gi = GeneralImpostors(aggregate=aggregate, seed=1)  # type: ignore[arg-type]
+        with pytest.warns(UserWarning, match=f"aggregate='{aggregate}' with 8 known documents"):
+            values = gi.verify(questioned=q, known=known, impostors=impostors).values
+        assert "chance" not in values

@@ -89,7 +89,9 @@ Per-language function-word lists live under
 from Universal Dependencies closed-class tokens (ADP / CCONJ / DET / PRON / SCONJ / PART /
 AUX), filtered to the most frequent forms, and then edited by hand; the header of each file says
 what was changed. The main addition is contractions such as German *im*, Spanish *del* and French
-*au*, which the treebanks split into their parts. The lists hold 199 (tr), 205 (de), 202 (es) and
+*au*, which the treebanks split into their parts. From the Turkish list, the suffixes and copula
+fragments that this splitting produces (such as *di*, *dır*, *tim*) were removed, and *mü* was added
+next to *mi*, *mı* and *mu*. The lists hold 151 (tr), 205 (de), 202 (es) and
 193 (fr) words. To regenerate a list, download the UD treebank first, then run the script. It
 overwrites the file, so the edits made by hand are lost:
 

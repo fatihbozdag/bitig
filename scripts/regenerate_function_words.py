@@ -12,7 +12,8 @@ alphabetical order. A header comment records source + generation date.
 
 The bundled tr, de, es and fr lists were edited by hand after generation; each file's header says
 how. Regenerating one discards those edits, among them the contractions (im, del, au), which are
-never counted here because multi-word tokens are read by their parts.
+never counted here because multi-word tokens are read by their parts. For the same reason a new
+Turkish list again contains suffixes and copula fragments (di, dir, tim), which were removed by hand.
 """
 
 from __future__ import annotations

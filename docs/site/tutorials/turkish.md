@@ -98,7 +98,8 @@ python examples/turkish_seyfettin/fetch_corpus.py --n 30
 ```
 
 **Corpus.** 28 stories survive the 200-token cutoff; story lengths range from
-326 to 4 455 tokens (median ≈ 1 560). Wikisource transcriptions are CC BY-SA 4.0;
+326 to 4 455 tokens (median ≈ 1 560). `fetch_corpus.py` removes the wiki markup and decodes HTML
+entities (`&acirc;` becomes `â`). Wikisource transcriptions are CC BY-SA 4.0;
 attribution and source URLs live in `examples/turkish_seyfettin/manifest.json`.
 
 **Study.** Five hundred most frequent words (z-scored, `min_df = 2`) → PCA + Ward
@@ -127,9 +128,9 @@ examples/turkish_seyfettin/results/seyfettin/
 PC1 explains **8.0 %** of the variance, PC2 explains **6.8 %**. No single component
 dominates: the lexical variance inside one author is spread across many small axes.
 
-**Largest loadings — PC1**: `o`, `gül`, `akşam`, `karşı`, `bana`, `bakıyordu`, `ki`, `nihayet`.
+**Largest loadings — PC1**: `o`, `gül`, `akşam`, `karşı`, `bana`, `nihayet`, `bakıyordu`, `ki`.
 
-**Largest loadings — PC2**: `idi`, `durdu`, `başını`, `hafif`, `değildi`, `üzerine`, `şeyler`, `tarafa`.
+**Largest loadings — PC2**: `durdu`, `idi`, `başını`, `hafif`, `değildi`, `üzerine`, `şeyler`, `tarafa`.
 
 `pca/pca_biplot.png` overlays the top-15 loading vectors onto the same 2-D projection.
 
@@ -139,14 +140,15 @@ Cutting the dendrogram (`ward/dendrogram.png`) at four flat clusters yields:
 
 | Cluster | n  | Members | Story length (tokens) |
 |--------:|---:|---|---|
-| 0       |  2 | `antiseptik`, `bir_kay_s_n_tesiri` | median 595 (551–639) |
-| 1       | 24 | `aleko`, `and`, `ask_dalgas`, `ask_ve_ayak_parmaklar`, … | median 1 794 (326–4 455) |
+| 0       |  9 | `aleko`, `bas_n_vermeyen_sehit`, `binecek_sey`, `bomba`, … | median 2 418 (1 096–4 455) |
+| 1       | 17 | `and`, `antiseptik`, `ask_dalgas`, `ask_ve_ayak_parmaklar`, … | median 1 152 (326–3 115) |
 | 2       |  1 | `keramet` | 508 |
 | 3       |  1 | `hediye` | 454 |
 
-Story length partly tracks the clusters: all four stories outside the main cluster are among
-the six shortest (the singletons are the second- and third-shortest, the two-story cluster
-the fifth- and sixth-shortest), although the shortest story itself stays in the main cluster.
+Story length partly tracks the clusters: the singletons are the second- and third-shortest
+stories, and cluster 0 holds none of the nine stories under 1 000 tokens, although the shortest
+story itself is in cluster 1 and not on its own. The split into clusters 0 and 1 is weak: they join
+at height 40.5, hardly above the 39.6 at which cluster 1 itself forms.
 z-scored MFW counts get noisy in short texts, so short stories tend to drift away from the
 main cloud regardless of topic. This is not a
 bug in the method — it is the natural consequence of MFW estimation variance at small *N*:

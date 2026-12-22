@@ -40,6 +40,7 @@ custom Delta classifier) and want calibrated probabilities and log-LRs for them.
 *Expect:* `fit(scores, y)` learns the mapping from labelled calibration trials;
 `predict_proba(scores)` returns calibrated p(H1 | score); `predict_log_lr(scores)`
 returns the evidential quantity. It operates on score arrays, not on the verifier itself.
+Higher scores must mean more same-author-like: for `Unmasking` pass `1 - accuracy_mean`.
 
 Fits a 1-D monotone calibrator, either Platt (logistic) or isotonic.
 

@@ -10,7 +10,7 @@ Adli dilbilim (forensic linguistics) araştırmaları yalnızca yazar tespitinin
 from bitig.forensic import (
     # Doğrulama
     GeneralImpostors,            # Koppel & Winter 2014
-    Unmasking,                   # Koppel & Schler 2004
+    Unmasking,                   # Koppel & Schler 2004; Koppel et al. 2007
 
     # Konudan bağımsız öznitelikler
     CategorizedCharNgramExtractor,   # Sapkota et al. 2015

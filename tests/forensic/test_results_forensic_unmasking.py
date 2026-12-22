@@ -9,6 +9,8 @@ from bitig.corpus import Corpus, Document
 from bitig.features import FunctionWordExtractor
 from bitig.forensic import Unmasking
 
+pytestmark = pytest.mark.filterwarnings("ignore:unmasking:UserWarning")
+
 _WORDS = {
     "fr": ["le", "la", "et", "dans", "avec", "pour", "maison", "jardin", "arbre", "route"],
     "en": ["the", "and", "with", "from", "into", "under", "house", "garden", "tree", "road"],
@@ -24,11 +26,10 @@ def _corpus(language: str, seed: int) -> Corpus:
 
 
 def _word_list(questioned: Corpus | Document | str, known: Corpus | Document | str) -> set[str]:
-    extractor = FunctionWordExtractor()
-    Unmasking(chunk_size=40, n_rounds=2, n_folds=2).verify(
-        questioned=questioned, known=known, extractor=extractor
-    )
-    return set(extractor._words)
+    result = Unmasking(
+        chunk_size=40, n_rounds=2, n_eliminate=1, n_folds=2, allow_short=True
+    ).verify(questioned=questioned, known=known, extractor=FunctionWordExtractor())
+    return {word for counts in result.values["elimination_counts"] for word in counts}
 
 
 @pytest.mark.parametrize("as_corpus", ["both", "known", "questioned"])

@@ -48,7 +48,7 @@ def _centroid_score(corpus: Corpus) -> tuple[float, float]:
     return float(res.values["scores"]["Q"]), float(res.values["chance"])
 
 
-def _document_score(corpus: Corpus) -> float:
+def _document_score(corpus: Corpus) -> tuple[float, float]:
     mfw = MFWExtractor(n=40, scale="zscore", lowercase=True).fit(corpus)
 
     def fm(ids: list[str]):  # type: ignore[no-untyped-def]
@@ -59,15 +59,15 @@ def _document_score(corpus: Corpus) -> float:
     res = GeneralImpostors(n_iterations=60, seed=3).verify(
         questioned=fm(["Q"]), known=fm(known), impostors=fm(impostors)
     )
-    return float(res.values["score"])
+    return float(res.values["score"]), float(res.values["chance"])
 
 
 @pytest.mark.parametrize(("author", "same"), [("A", True), ("B", False), ("D", False)])
 def test_both_implementations_reach_the_same_verdict(author: str, same: bool) -> None:
     corpus = _corpus(author)
-    centroid, chance = _centroid_score(corpus)
-    document = _document_score(corpus)
+    centroid, centroid_chance = _centroid_score(corpus)
+    document, document_chance = _document_score(corpus)
     if same:
         assert centroid > 0.9 and document > 0.9
     else:
-        assert centroid < chance and document < 0.2
+        assert centroid < centroid_chance and document < document_chance

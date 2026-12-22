@@ -323,13 +323,14 @@ Under `bitig.forensic`:
 dedicated [Forensic toolkit](../forensic/index.md) pages for gloss-per-method detail.
 *Don't use when:* you have a closed candidate set and just want attribution — use
 Delta variants above.
-*Expect:* verification scores in [0, 1] (not LRs) and, via `CalibratedScorer` fitted
+*Expect:* scores in [0, 1] (not LRs; high favours the same author for `GeneralImpostors`, low
+for `Unmasking`) and, via `CalibratedScorer` fitted
 on held-out trials, calibrated posteriors and per-trial log-LRs.
 
 | Method | Task | Reference |
 |---|---|---|
 | `GeneralImpostors` | one-class verification | Koppel & Winter 2014 |
-| `Unmasking` | long-text verification (accuracy-degradation curve) | Koppel & Schler 2004 |
+| `Unmasking` | comparison of two long texts (mean accuracy while features are removed; low = more same-author-like) | Koppel & Schler 2004; Koppel, Schler & Bonchek-Dokow 2007 |
 | `CalibratedScorer` | Platt / isotonic calibration of any scorer | Platt 1999; Niculescu-Mizil & Caruana 2005 |
 
 See [Forensic toolkit](../forensic/index.md).
