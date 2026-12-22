@@ -10,6 +10,7 @@ an external calibration trial set; use the Python API for that.
 from __future__ import annotations
 
 from pathlib import Path
+from statistics import median
 from typing import Any
 
 from nicegui import ui
@@ -320,6 +321,20 @@ def forensic_page() -> None:
                 }
                 for k, v in scalars.items():
                     lines.append(f"- **{md_code(k)}**: {md_code(v)}")
+            if verifier_kind == "impostors":
+                known_words, impostor_words = (
+                    round(median(len(d.text.split()) for d in corpus.documents))
+                    for corpus in (known, impostors_corpus)
+                )
+                lines.append(
+                    f"\n**Median length:** known texts {known_words} words, impostor texts "
+                    f"{impostor_words} words."
+                    "\n\n_`chance` is the average score of unrelated texts only when these two "
+                    "lengths are about equal and the impostor texts are as similar to the "
+                    "questioned text in genre and period as the known texts. With longer known "
+                    "texts or unsuitable impostors, unrelated texts can score much higher. Single "
+                    "scores vary around `chance`, and the score is not a likelihood ratio._"
+                )
             output.set_content("\n".join(lines) or "_(no scalar output)_")
 
         verify_btn.on_click(do_verify)

@@ -189,6 +189,12 @@ mean score (non-target):    0.101
 Aynı-yazar denemelerinin hepsi 100 yinelemenin tümünü kazanır; yapay yazarları ayırt etmek
 gerçek PAN verisine göre çok daha kolaydır.
 
+Buradaki her denemede tek bir bilinen belge vardır. Birden çok bilinen belge varsa
+`GeneralImpostors` her yinelemede sorgulanan metni bunlardan rastgele çekilen biriyle
+karşılaştırır. Puanlar bu durumda uç değerlerden uzaklaşır; kalibrasyonu, vakadakiyle aynı
+sayıda bilinen belge içeren denemelerle yapın. Bkz.
+[Doğrulama](../forensic/verification.md#general-impostors).
+
 ## 5. Kalibre edin
 
 Ham GI puanları ayrım biçimlidir ancak olasılık değildir. Çıktının savunulabilir bir posterior

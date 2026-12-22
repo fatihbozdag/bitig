@@ -13,12 +13,15 @@ The sections after it list further result changes, marked **[results]**.
 
 | If you used | Re-run |
 |---|---|
-| Function words or text distortion on German, Spanish or French texts; function words on Turkish texts | yes |
+| Function words or text distortion on Turkish, German, Spanish or French texts | yes |
+| The Turkish example corpus (`examples/turkish_seyfettin`) | yes |
 | Readability on Spanish texts; Bezirci-Yılmaz on Turkish texts; Ateşman if the texts contain â, î, û | yes |
 | POS, dependency or sentence-length extractors on non-English texts without `spacy_model=` | yes |
 | Distortion on the GUI Forensic page with a language other than English | yes; the old results are not valid |
-| Unmasking in Python on non-English `Corpus` objects with a language-dependent extractor | yes |
+| Unmasking, in Python or on the GUI Forensic page | yes, and set cut-offs again |
 | General Impostors (`kind: verify`, Cases) with unequal numbers of documents per author | yes |
+| General Impostors on the GUI Forensic page or with `bitig.forensic.GeneralImpostors`, with two or more known documents | yes |
+| The same, with known and impostor texts of different lengths | yes, on excerpts of equal length |
 | Likelihood ratios from `CalibratedScorer` with Platt scaling (the default) | yes, refit first |
 | A consensus tree or figure with `subsample` below 1 (the default) or `support_threshold` below 0.5, or any consensus figure | yes |
 | An existing Case or `study.yaml` with most frequent words | no; see *Upper and lower case* |
@@ -31,8 +34,18 @@ The sections after it list further result changes, marked **[results]**.
   too. Eighteen French entries that could never match and the English `the` and `and` in the German
   list are gone. Text distortion uses the same lists.
 - **[results]** The Turkish function-word list no longer contains a corrupted second `bir` that took
-  all its counts, so that the `bir` column was always 0. The list has 199 words. Delta values that
-  average over columns shift by 200/199 in addition to the change in the `bir` column.
+  all its counts, so that the `bir` column was always 0.
+- **[results]** The Turkish function-word list no longer contains 49 suffixes, copula fragments and
+  content words that came from the way the treebank splits words (such as `di`, `dır`, `tim`, `dik`,
+  `sam`), and `mü` is added next to `mi`, `mı` and `mu`. The list has 151 words. Text distortion uses
+  the same list. Burrows distances change most because they average over the list: on the 28 stories
+  of the Turkish example the mean distance rises from 0.62 to 0.79, and 3 stories get a different
+  nearest neighbour. Set thresholds on Turkish function words again.
+- **[results]** The Turkish example corpus contained 1,062 undecoded HTML entities (`&acirc;`,
+  `&mdash;` and others), which were counted as words such as `acirc` and `mdash` and split words such
+  as `mâbed`. They are decoded, and `fetch_corpus.py` decodes them in new downloads. The Ward clusters
+  in the tutorial changed. If you downloaded the stories yourself, delete `corpus/*.txt` and fetch
+  them again, because existing files are kept.
 - **[results]** Bezirci-Yılmaz uses the average number of words with 3, 4, 5 and 6 or more syllables
   per sentence, as the 2010 paper defines it. It used shares of all words, so scores were far too low
   (by a factor of about 2.7 on the 28 stories of the Turkish example). Recompute reported scores and
@@ -80,6 +93,58 @@ The sections after it list further result changes, marked **[results]**.
   usually become larger, and LRs from scores on large scales smaller. `log_lr_cap_` is no longer
   `None` for Platt after `fit`. A fitted Platt scorer pickled by an older version is refused when
   loaded; fit it again.
+
+**Document-level General Impostors (`bitig.forensic.GeneralImpostors`, GUI Forensic page)**
+
+- **[results]** Each iteration compares the questioned document with one known document drawn at
+  random (`aggregate="single"`, the new default) instead of with the mean of all known documents. With
+  the mean, the score depended on the number of known documents: without author differences, four
+  known documents gave 0.06 (cosine on z-scores), 0.84 (cosine on relative frequencies) and 0.94
+  (minmax) against a chance level of 0.20; now all three give about 0.20. Refit any `CalibratedScorer`
+  trained on such scores. Scores with exactly one known document do not change, and neither do
+  `kind: verify` or Cases.
+- **[results]** Scores of true authors are less extreme than before with several known documents, and
+  more so with each added document. Do not reuse a fixed cut-off; calibrate on trials with the same
+  number of known documents as the case.
+- `aggregate="centroid"` and `aggregate="nearest"` must be asked for explicitly, and give a
+  `UserWarning` with more than one known document. **[breaking]**
+- The result reports `values["chance"]` = `1 / (1 + impostors per iteration)`, the average score
+  without an authorship signal. It holds when known and impostor documents are about equally long and
+  the impostors resemble the questioned text, and is left out for `centroid` and `nearest` with
+  several known documents.
+- Not corrected: unequal lengths of known and impostor texts shift the score, in earlier versions too
+  and also with one known document. On English novels with the GUI page's default features, known
+  texts of 5,000 words against impostors of 1,500 raised the mean score of unrelated texts from 0.22
+  to 0.64. The page now shows both median lengths; use excerpts of equal length.
+
+**Unmasking**
+
+- **[results]** `bitig.forensic.Unmasking` follows Koppel, Schler & Bonchek-Dokow (2007): features are
+  removed inside each cross-validation fold, both sides are balanced by 5 random draws, and the
+  classifier is a linear SVM. Before, the removed words were chosen on all chunks, so two texts from
+  one source fell far below 50 % (0.46 to 0.13 in a simulation at 10,000 words per side), and unequal
+  lengths passed as accuracy (0.91 for 5,000 against 50,000 words from one source). Do not mix old and
+  new numbers; new results carry `procedure: "ks2007"`. Look first at conclusions that relied on
+  "large drop = same author" with unequal lengths, texts under 5,000 words or a small feature set.
+- **[results]** The main score is `accuracy_mean`, the mean of the curve: low = more same-author-like.
+  For `CalibratedScorer` use `1 - accuracy_mean`. `accuracy_drop` stays as a descriptive number; a
+  large drop no longer means "same author". bitig ships no threshold.
+- `Unmasking.verify` raises `ValueError` when the shorter side has fewer than 5,000 words.
+  `allow_short=True` runs it anyway and is recorded in the result. From 5,000 to 9,999 words it warns.
+  **[breaking]**
+- It also warns when a corpus contains documents shorter than `chunk_size`. Each becomes one short
+  chunk, which tends to lower the score and so looks like "same author". Join short texts first.
+- `accuracy_curve` has `n_rounds + 1` points. It stops when the features run out and is no longer
+  padded; `n_rounds_measured` says how far it got. `elimination_counts` replaces
+  `eliminated_per_round`. An extractor that gives no more than `2 * n_eliminate` features raises
+  `ValueError`. **[breaking]**
+- `Unmasking.verify` works on a copy of the extractor you pass and no longer fits the original.
+  **[breaking]**
+- New values: `curve_sd_over_resamples`, `n_q_words`, `n_k_words`, `n_chunks_used_per_side`,
+  `warnings`. New arguments: `n_resamples` (default 5) and `allow_short`.
+- **[results]** The GUI Forensic page uses the 250 most frequent words or character 3-grams, z-scored
+  (before: 500 words, or all 3-grams as raw counts). It shows the mean accuracy first, with warnings,
+  text sizes and a note that the score is not a verdict. A tick box allows texts under 5,000 words.
 
 **Consensus trees**
 
