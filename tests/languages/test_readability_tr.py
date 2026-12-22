@@ -14,6 +14,14 @@ def test_count_syllables_simple_word() -> None:
     assert count_syllables_tr("İstanbul") == 3  # İs-tan-bul
 
 
+def test_count_syllables_turkish_circumflex_vowels() -> None:
+    """Circumflex vowels are valid Turkish vowels and must count as syllables."""
+    assert count_syllables_tr("kâğıt") == 2
+    assert count_syllables_tr("hâlâ") == 2
+    assert count_syllables_tr("sükûn") == 2
+    assert count_syllables_tr("KÂĞIT") == 2
+
+
 def test_atesman_scoring_sense() -> None:
     """Shorter simpler Turkish prose → higher Ateşman. Reference: paper worked example."""
     simple = "Ali okula gitti. Kedi uyudu. Hava güzeldi."
