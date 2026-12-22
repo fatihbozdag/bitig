@@ -30,7 +30,7 @@ my-study/
 ├── .bitig/cache/    # spaCy DocBin önbelleği
 ├── .gitignore
 ├── README.md        # kısa bir yönlendirme
-└── study.yaml       # bildirimsel çalışma yapılandırması (1000 MFW üzerinde Burrows Delta)
+└── study.yaml       # bildirimsel çalışma yapılandırması (1000 MFW üzerinde, büyük/küçük harf ayrımı yapmayan Burrows Delta)
 ```
 
 - `--target, -t` — oluşturulacak dizin (varsayılan `./<name>`)
@@ -56,7 +56,7 @@ bitig ingest corpus/ --metadata corpus/metadata.tsv [--no-strict] [--spacy-model
 - `--cache-dir` — önbellek konumu (varsayılan `.bitig/cache`)
 - `--spacy-model` — yüklenecek spaCy modeli (varsayılan: `--language` değerinden belirlenir, bkz.
   [Diller](../concepts/languages.md)); açıkça verilen bir model, Türkçe için de her zaman spaCy ile
-  yüklenir
+  yüklenir. Kurulu olmayan bir model, kurulum komutunu belirten bir hata verir
 - `--exclude` — atlanacak spaCy işlem hattı bileşeni (tekrarlanabilir)
 - `--language, -l` — derlem dil kodu (varsayılan `en`)
 
@@ -83,7 +83,8 @@ bitig features corpus/ --metadata corpus/metadata.tsv --type mfw --n 500 [--outp
   `word_ngram` için 1)
 - `--scale` — `none`, `zscore`, `l1` ya da `l2` (varsayılan `mfw` ve n-gram türleri için `zscore`,
   `function_word` için `none`); ham sayım yazan `punctuation` ile hata verir
-- `--min-df`, `--lowercase` — yalnızca `mfw`
+- `--min-df`, `--lowercase` — yalnızca `mfw`. `--lowercase` verilmezse "The" ile "the" ayrı
+  sütunlardır; aşağıdaki yöntem komutları büyük/küçük harf ayrımını her zaman yok sayar
 - `--output, -o` — parquet yolu (varsayılan `features.parquet`)
 
 Diğer çıkarıcılar (`lexical_diversity`, `readability`, sözcük türü ve bağımlılık
@@ -101,7 +102,7 @@ yalnızca `reduce`, `cluster`, `consensus` ve `classify` `--seed` alır (varsay�
 | `bitig zeta <path>` | İki grup arasında Craig's Zeta karşılaştırması | `-m` (zorunlu), `--group-by author`, `--variant {classic,eder}`, `--top-k 20`, `--group-a X --group-b Y` (ikisi birlikte ya da hiçbiri; varsayılan: en büyük iki grup) |
 | `bitig reduce <path>` | Boyut indirgeme → parquet | `--method {pca,mds,tsne,umap}`, `--n-components 2`, `--mfw 500`, `--seed`, `-o reduce.parquet` |
 | `bitig cluster <path>` | Kümeleme → parquet + özet | `--method {hierarchical,kmeans,hdbscan}`, `--n-clusters 2`, `--linkage ward`, `--mfw 500`, `--seed`, `-o cluster.parquet` |
-| `bitig consensus <path>` | Önyükleme fikir birliği ağacı → Newick | `--bands 100,200,300,400,500`, `--replicates 100`, `--subsample 0.8`, `--support-threshold 0.5`, `--seed`, `-o consensus.nwk` |
+| `bitig consensus <path>` | Önyükleme [fikir birliği ağacı](../concepts/methods.md#bootstrapconsensus) → Newick, her belge bir kez | `--bands 100,200,300,400,500`, `--replicates 100`, `--subsample 0.8`, `--support-threshold 0.5`, `--seed`, `-o consensus.nwk` |
 | `bitig classify <path>` | sklearn sınıflandırıcısı + stilometri uyumlu çapraz doğrulama; doğruluk ve makro F1'i, ardından sınıf başına kesinlik, duyarlılık, F1 ve destek değerlerini yazdırır | `-m` (zorunlu), `--estimator {logreg,svm_linear,svm_rbf,rf,hgbm}`, `--cv-kind {stratified,loao,leave_one_text_out}`, `--groups-by COL` (`loao` için), `--folds 5`, `--group-by author`, `--mfw 500`, `--seed` |
 | `bitig embed <path>` | Sentence-transformer gömmeleri → parquet (ek: `bitig[embeddings]`) | `--model`, `--pool` (etkisizdir: modelin kendi havuzlama katmanı belirler), `-o embeddings.parquet` |
 | `bitig bayesian <path>` | Wallace–Mosteller yazar tespiti | `-m` (zorunlu), `--group-by author`, `--test-filter role=test`, `--mfw 500`, `--prior-alpha 1.0` |

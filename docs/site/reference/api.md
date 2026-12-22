@@ -271,6 +271,10 @@ The Forensic Lab case API is imported from `bitig.cases`, not from `bitig` top l
 
 ::: bitig.viz.mpl.plot_zeta
 
+`plot_bootstrap_consensus_tree` is imported from `bitig.viz`, not from `bitig` top level.
+
+::: bitig.viz.mpl.plot_bootstrap_consensus_tree
+
 ::: bitig.viz.style.apply_publication_style
 
 ::: bitig.viz.style.figure_size

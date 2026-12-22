@@ -42,7 +42,7 @@ log_lrs = scorer.predict_log_lr(test_scores, base=10.0)
 
 | Yöntem | Ne zaman kullanılır |
 |---|---|
-| `"platt"` | Küçük kalibrasyon kümeleri (sınıf başına < 100; ≥ 2 zorunludur). Parametrik; sigmoid eşleme varsayar. Sağlamdır. |
+| `"platt"` | Küçük kalibrasyon kümeleri (sınıf başına < 100; ≥ 2 zorunludur). Parametrik; sigmoid eşleme varsayar. |
 | `"isotonic"` | Daha büyük kalibrasyon kümeleri (sınıf başına ≥ 100 önerilir; ≥ 20 zorunludur). Parametrik olmayan; esnek. |
 
 Platt kesin monotondur; sıra düzenini ve AUC'yi korur. İzotonik yalnızca azalmayandır: puanları eşit basamaklarda birleştirir ve AUC'yi biraz düşürebilir.
@@ -51,7 +51,9 @@ Platt kesin monotondur; sıra düzenini ve AUC'yi korur. İzotonik yalnızca aza
 
 *Şu durumda kullanın:* puanlayıcınızın karar sınırı log-odds cinsinden yaklaşık doğrusal bir yapıdaysa — lojistik regresyon benzeri bir şekil. İzotonikten daha az parametre gerektirir; daha az etiketli deneme yeterlidir.
 *Şu durumda kullanmayın:* puan-olasılık ilişkiniz monoton değilse veya keskin kıvrımlar içeriyorsa — Platt'ın sigmoidi yetersiz kalır.
-*Beklenen sonuç:* skaler parametreli sigmoid uyumu; `predict_proba`, `1 / (1 + exp(a*score + b))` aracılığıyla kalibre edilmiş olasılıklar üretir.
+*Beklenen sonuç:* skaler parametreli sigmoid uyumu; `predict_proba`, `1 / (1 + exp(a*z + b))` aracılığıyla kalibre edilmiş olasılıklar üretir; `z` standartlaştırılmış puandır.
+
+Puanlar kalibrasyon kümesinin ortalaması ve standart sapmasıyla standartlaştırılır; bu yüzden LR'ler puanın birimine (0–1 ya da 0–100) bağlı değildir. Uydurmada ceza terimi (düzenlileştirme) yoktur. Onun yerine Platt'ın yumuşatılmış hedefleri kullanılır: 1 ve 0 yerine, `n₁` hedef deneme için `(n₁ + 1) / (n₁ + 2)`, `n₀` hedef-dışı deneme için `1 / (n₀ + 2)`. Bu hedefler, puanlar sınıfları kusursuz ayırdığında da uydurmayı sonlu tutar. Bilgi taşımayan (hepsi eşit) puanlar LR = 1 verir.
 
 ### İzotonik kalibrasyon
 
@@ -59,7 +61,11 @@ Platt kesin monotondur; sıra düzenini ve AUC'yi korur. İzotonik yalnızca aza
 *Şu durumda kullanmayın:* geliştirme kümeniz küçükse — sınıf başına 20'den az deneme reddedilir.
 *Beklenen sonuç:* parçalı sabit kalibrasyon işlevi; `predict_proba` monoton azalmayan adım fonksiyonu üretir.
 
-Güvenlik önlemleri: her sınıf için karşı uca bir sahte deneme eklenir, böylece kalibre edilmiş olasılık hiçbir zaman tam 0 veya 1 olmaz; `n` denemelik bir kalibrasyon kümesi için `|log₁₀ LR|`, `log₁₀(n)` ile sınırlanır (`scorer.log_lr_cap_`) ve sınıra ulaşan çıktılar için `predict_log_lr` uyarı verir. Bu önlemler olmadan küçük, ayrılabilir bir kalibrasyon kümesi log₁₀ LR = ±12 ("son derece güçlü destek") üretiyordu. İzotonik LR'lerin uç değerlerde temkinli olmasını bekleyin.
+Her sınıf için karşı uca bir sahte deneme eklenir, böylece kalibre edilmiş olasılık hiçbir zaman tam 0 veya 1 olmaz. İzotonik LR'lerin uç değerlerde temkinli olmasını bekleyin.
+
+### LR üst sınırı
+
+Her iki yöntemde de `predict_log_lr`, `n` denemelik bir kalibrasyon kümesi için `|log₁₀ LR|` değerini `log₁₀(n)` ile sınırlar (`scorer.log_lr_cap_`, `fit` tarafından belirlenir) ve bir çıktı sınıra ulaştığında `UserWarning` verir: 48 deneme en çok log₁₀ LR = ±1,68 değerine izin verir. Daha güçlü kanıt raporlamak için daha çok kalibrasyon denemesi gerekir. `n` iki sınıfın denemelerini birlikte sayar; bu yüzden bir sınıftan çok az deneme içeren bir küme yine de yüksek bir LR'ye izin verebilir. Sınıfları aşağı yukarı dengeli tutun. `predict_proba` posteriorları sınırlanmaz.
 
 ## Log-LR dönüşümü
 
@@ -76,7 +82,7 @@ log_lrs = log_lr_from_probs(probs)                                # düz önsel 
 log_lrs = log_lr_from_probs_with_priors(probs, prior_target=0.3)  # düz olmayan
 ```
 
-`CalibratedScorer.predict_log_lr` bunu sizin için yapar: `fit`, kalibrasyon kümesindeki hedef deneme oranını (`scorer.prior_target_`) kaydeder ve LR bu önsel oranı bölerek çıkarır; böylece LR, her sınıftan kaç deneme ile kalibrasyon yaptığınıza bağlı olmaz. Yukarıdaki iki işlevi doğrudan yalnızca başka bir kaynaktan gelen sonsal olasılıklar için kullanın.
+`CalibratedScorer.predict_log_lr` bunu sizin için yapar: `fit`, kalibrasyon kümesindeki hedef deneme oranını (`scorer.prior_target_`; Platt'ın yumuşatılmış hedefleri ya da izotonik sahte denemeler de hesaba katılır) kaydeder ve LR bu önsel oranı bölerek çıkarır; böylece kalibrasyon kümesinin sınıf dengesi LR'yi kaydırmaz. Yukarıdaki iki işlevi doğrudan yalnızca başka bir kaynaktan gelen sonsal olasılıklar için kullanın.
 
 ## Sözel ölçek
 

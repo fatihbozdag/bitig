@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pickle
 import warnings
 
 import numpy as np
@@ -98,3 +99,12 @@ def test_calibration_gives_no_deprecation_warning(method: str) -> None:
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         CalibratedScorer(method=method).fit(scores, y).predict_proba(scores)  # type: ignore[arg-type]
+
+
+def test_platt_scorer_pickled_by_an_older_version_is_refused() -> None:
+    scorer = CalibratedScorer().fit(np.arange(6.0), np.array([0, 0, 1, 0, 1, 1]))
+    restored = pickle.loads(pickle.dumps(scorer))
+    assert np.array_equal(restored.predict_log_lr([2.0]), scorer.predict_log_lr([2.0]))
+    old = {k: v for k, v in scorer.__dict__.items() if k not in ("_mean", "_sd")}
+    with pytest.raises(ValueError, match=r"older bitig version.*fit it again"):
+        CalibratedScorer.__new__(CalibratedScorer).__setstate__(old)

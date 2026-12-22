@@ -34,7 +34,7 @@ pip install bitig            # or: uv pip install bitig
 ```
 
 `bitig run` works on raw text. The spaCy model is only needed for `bitig ingest` and the
-parse-based features (POS n-grams, dependency bigrams):
+parse-based features (POS n-grams, dependency bigrams, sentence length). For English:
 
 ```bash
 pip install "torch<2.16"     # uv: uv pip install "torch<2.16"
@@ -43,7 +43,8 @@ python -m spacy download en_core_web_trf
 
 spaCy's `*_trf` models use curated-transformers 0.1.x, which needs `torch.jit.script`, removed
 in torch 2.16. The small model `en_core_web_sm` needs no torch; select it with
-`bitig ingest --spacy-model en_core_web_sm` or `spacy_model=` in Python.
+`bitig ingest --spacy-model en_core_web_sm` or `spacy_model=` in Python. Other languages use
+their own default model; see [Languages](https://fatihbozdag.github.io/bitig/concepts/languages/).
 
 Optional extras:
 
@@ -124,8 +125,8 @@ from bitig.forensic import (
 ```
 
 A verification score is not a likelihood ratio. `CalibratedScorer` turns scores into log-LRs
-using a calibration set of same-author and different-author trials; isotonic calibration
-needs at least 20 trials per class and caps |log₁₀ LR| at log₁₀ of the calibration-set size.
+using a calibration set of same-author and different-author trials, and caps |log₁₀ LR| at log₁₀
+of the calibration-set size. Isotonic calibration needs at least 20 trials per class.
 Report the LR of the case you are asked about, not an average over trials. The
 [forensic docs](https://fatihbozdag.github.io/bitig/forensic/) and the
 [PAN-CLEF tutorial](https://fatihbozdag.github.io/bitig/tutorials/pan-clef/) go through the
@@ -187,8 +188,8 @@ plugin; use the CLI for HMAC seals.
 ## Status
 
 The latest release on PyPI is **0.3.2**. Several of its changes alter results or behaviour
-relative to 0.3.1 (case seals, General Impostors defaults, calibration, PAN metrics, feature
-scaling); [`CHANGELOG.md`](https://github.com/fatihbozdag/bitig/blob/main/CHANGELOG.md) lists them, marked **[results]** and **[breaking]**.
+relative to 0.3.1 (case seals, General Impostors, calibration, PAN metrics, feature scaling,
+consensus trees, non-English word lists and readability); [`CHANGELOG.md`](https://github.com/fatihbozdag/bitig/blob/main/CHANGELOG.md) lists them, marked **[results]** and **[breaking]**.
 
 ## License and citation
 

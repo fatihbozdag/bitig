@@ -161,9 +161,13 @@ Desteklenen bağlantılar: `"ward"` (varsayılan, varyansı en aza indiren), `"a
 ### BootstrapConsensus
 `BootstrapConsensus(mfw_bands=[100, 200, 300], replicates=100)` (`mfw_bands` zorunludur; `replicates` varsayılanı 100'dür). Bir `Corpus` alır ve kendi MFW özniteliklerini uydurur.
 
-*Şu durumda kullanın:* dendrogram için sağlamlık kanıtı istiyorsanız — MFW öznitelik kümesini tekrar tekrar yeniden örnekleyin ve hangi kladların hayatta kaldığını görün.
+*Şu durumda kullanın:* dendrogram için sağlamlık kanıtı istiyorsanız — dendrogramı farklı MFW sayıları ve farklı belge alt kümeleriyle yeniden kurun ve hangi kladların hayatta kaldığını görün.
 *Şu durumda kullanmayın:* hızlı tek bir görselleştirmeye ihtiyaç duyuyorsanız; bootstrap birçok öznitelik çıkarma + kümeleme döngüsü çalıştırır.
-*Beklenen sonuç:* klade destek değerleriyle Newick formatında konsensüs ağacı. Her tekrar belgeleri de alt örnekler (`subsample`, varsayılan 0.8); bu nedenle bir kladın desteği, **tüm üyelerini içeren** ağaçlar arasında o kladın klade olarak göründüğü ağaçların oranıdır. Desteği `support_threshold` değerinden (varsayılan 0.5, çoğunluk kuralı) kesinlikle büyük olan kladlar ağacı oluşturur. Her ağaç, z-puanlı MFW ve Öklid uzaklıkları üzerinde Ward bağlantısı kullanır. Boşluk, virgül, ayraç ya da benzeri karakterler içeren belge adları Newick dizgisinde tırnak içine alınır.
+*Beklenen sonuç:* klade destek değerleriyle Newick formatında konsensüs ağacı. Her tekrar belgeleri de alt örnekler (`subsample`, varsayılan 0.8); bu nedenle bir kladın desteği, **tüm üyelerini içeren** ağaçlar arasında o kladın klade olarak göründüğü ağaçların oranıdır. Her ağaç, z-puanlı MFW ve Öklid uzaklıkları üzerinde Ward bağlantısı kullanır. Boşluk, virgül, ayraç ya da benzeri karakterler içeren belge adları Newick dizgisinde tırnak içine alınır.
+
+Konsensüs ağacı, desteği `support_threshold` değerinden (varsayılan 0.5) kesinlikle büyük olan ve ağaçların en az onda birinde (ve en az iki ağaçta) görünebilecek durumda olan kladlardan kurulur. Kladlar azalan destek sırasıyla alınır; daha önce alınmış bir kladla çelişen klad atlanır. Böylece her belge ağaçta tam bir kez yer alır; hiçbir kladın çözümlemediği belgeler ortak bir politomide kalır. `values["consensus_clades"]`, kabul edilen kladları üyeleri, destekleri ve uygun ağaç sayılarıyla (`eligible_trees`) listeler; `values["support"]` ise dışarıda kalanlar dahil, görülen her kladın desteğini içerir.
+
+Belgeler alt örneklendiğinde büyük bir klad az sayıda alt örnekleme sığar; bu nedenle ağaç çoğunlukla küçük grupları gösterir: yazarı bilinen 71 Federalist makalesinde en çok 3–5 makale (100–500 arası bantlar, 20 tekrar, dört tohum). `subsample=1.0` ile yalnızca MFW bantları değişir ve bir bant içindeki tekrarlar aynıdır. `subsample` yaklaşık 0.35'in altındaysa belge çiftleri bile yeterli sayıda ağaçta birlikte bulunmaz; hiçbir klad en az ağaç koşulunu karşılamazsa ağaç çözümlenmemiş kalır ve bitig uyarı verir.
 
 Eder (2017) MFW bantları üzerinde önyükleme yapar; bitig ayrıca belgeleri de alt örnekler, Eder'in yöntemi bunu yapmaz.
 

@@ -86,7 +86,11 @@ class SpacyPipeline:
                     ) from e
                 _log.info("loading Stanza pipeline via spacy-stanza: lang=%s", self.model)
                 try:
-                    self._nlp = spacy_stanza.load_pipeline(self.model)
+                    # Stanza otherwise fetches its model index on every load, so an
+                    # installed model would not load without a network.
+                    self._nlp = spacy_stanza.load_pipeline(
+                        self.model, download_method="reuse_resources"
+                    )
                 except OSError as e:
                     # Stanza downloads a missing model itself; without a network that ends in
                     # a requests error, which is an OSError too.

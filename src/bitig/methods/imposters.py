@@ -14,7 +14,10 @@ centroids: one averaged over many documents is less noisy than one built from
 few, and with ``burrows`` its author then wins more often whoever wrote the
 text. When authors have unequal numbers of training documents, each iteration
 therefore also draws the same number of documents for the candidate and every
-sampled impostor (the smallest number any of them has), and ``fit_transform``
+sampled impostor (the smallest number any of them has) and measures distances
+from the mean of the drawn documents, not of all training documents: that mean
+lies near the author with the most documents, which moves ``cosine`` (the only
+kernel that depends on the origin). ``fit_transform`` then
 warns and records the counts and the number drawn on the Result. The cost is
 power: one author with a single document reduces every iteration that includes
 them to one document per author. The default
@@ -27,7 +30,7 @@ reported on the Result so the score is always read against it, and the
 
 ``chance`` is what unrelated texts score on average only. The
 iterations reuse the same few documents, so single scores vary widely around it:
-with equal document counts the default threshold still verified roughly 8-19 % of
+with equal document counts the default threshold still verified roughly 8-18 % of
 unrelated authors (measured with 4 impostor authors and 1500-word texts, on
 synthetic texts without author differences and on French, German and Spanish
 novels). ``verified`` is not a test at the 5 % level.
@@ -95,7 +98,7 @@ class GeneralImposters:
         verified. Must exceed ``chance`` (``ValueError`` otherwise); default is
         halfway between chance and 1. The score is uncalibrated, so the flag is
         a screening aid, not an evidential conclusion: even with equal document
-        counts the default verifies roughly 8-19 % of unrelated authors (see
+        counts the default verifies roughly 8-18 % of unrelated authors (see
         the module docstring). Stored on Result.values so downstream code can
         re-decide.
     seed : int
@@ -246,10 +249,17 @@ class GeneralImposters:
                         ]
                     )
                 )
+                x_drawn, x_target = x_train[idx][:, cols], tgt[cols]
+                if unbalanced:
+                    # The z-score origin is the mean of all training documents, so it lies
+                    # near the author with the most of them; `cosine` is measured from the
+                    # origin, and that author's centroid would be close to noise.
+                    centre = x_drawn.mean(axis=0)
+                    x_drawn, x_target = x_drawn - centre, x_target - centre
                 clf = delta_cls()
-                clf.fit(x_train[idx][:, cols], y_train[idx])
+                clf.fit(x_drawn, y_train[idx])
                 # decision_function returns -distance; argmax => nearest centroid.
-                neg_dists = clf.decision_function(tgt[cols].reshape(1, -1))[0]
+                neg_dists = clf.decision_function(x_target.reshape(1, -1))[0]
                 if str(clf.classes_[int(np.argmax(neg_dists))]) == self.candidate:
                     wins += 1
             score = wins / self.n_iter

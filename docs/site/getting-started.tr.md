@@ -35,7 +35,8 @@ spaCy modeli yalnızca `bitig ingest` ve Python API'sindeki ayrıştırmaya daya
 için gereklidir; `bitig run` ham metin üzerinde çalışır. torch sınırı yalnızca `*_trf`
 modelleri içindir: bu modeller, torch 2.16'da kaldırılan `torch.jit.script` işlevine
 gereksinim duyan curated-transformers 0.1.x'i kullanır. Küçük model `en_core_web_sm` torch
-gerektirmez; onu `bitig ingest --spacy-model` ya da Python'da `spacy_model=` ile seçin.
+gerektirmez; onu `bitig ingest --spacy-model` ya da Python'da `spacy_model=` ile seçin. Bunlar
+verilmezse derlem dilinin varsayılan modeli yüklenir (bkz. [Diller](concepts/languages.md)).
 
 İngilizce okunabilirlik ölçütleri CMU sesletim sözlüğünü gerektirir ve bitig bu sözlüğü hiçbir
 zaman kendiliğinden indirmez. Sözlüğü bir kez `python -m nltk.downloader cmudict` ile kurun;
@@ -55,8 +56,8 @@ bitig report results/demo --output results/demo/report.html
 ```
 
 `bitig init`; `corpus/`, `results/`, `reports/`, `.bitig/cache/`, bir `.gitignore`, kısa bir
-`README.md` ve `author` üst veri sütununa göre gruplanmış 1000 en sık sözcük üzerinde Burrows
-Delta çalıştıran bir `study.yaml` oluşturur. `metadata.tsv` oluşturmaz; Delta, `author`
+`README.md` ve `author` üst veri sütununa göre gruplanmış 1000 en sık sözcük üzerinde
+(büyük/küçük harf ayrımı yapmadan) Burrows Delta çalıştıran bir `study.yaml` oluşturur. `metadata.tsv` oluşturmaz; Delta, `author`
 sütunu içeren bir üst veri dosyası gerektirir. `bitig info`; bitig, Python, platform ve spaCy
 sürümlerini ve bir proje içinde çalıştırıldığında `study.yaml` dosyasında ayarlı dili
 yazdırır. `study.yaml` dosyasına başka yöntemler eklemek için

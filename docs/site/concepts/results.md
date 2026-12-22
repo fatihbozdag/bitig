@@ -27,10 +27,29 @@ result.save("results/demo/pca")   # writes result.json + table_*.parquet
 - `table_0.parquet`, `table_1.parquet`, … — one per DataFrame in `tables`
 - No figures: `Result.save` leaves them to the viz layer. `bitig run` renders a default
   figure per method where one applies (for example `scatter.png` for reducers,
-  `dendrogram.png` for hierarchical clustering, `zeta.png` for Zeta)
+  `dendrogram.png` for hierarchical clustering, `consensus_tree.png` for consensus trees,
+  `zeta.png` for Zeta)
 
 Round-trip with `Result.from_json("results/demo/pca/result.json")`. Tables are not reloaded;
 read `table_*.parquet` with pandas.
+
+A figure can be drawn again from a saved result. For a consensus tree:
+
+```python
+from bitig import Result
+from bitig.viz import plot_bootstrap_consensus_tree
+
+result = Result.from_json("results/demo/consensus/result.json")
+fig = plot_bootstrap_consensus_tree(
+    result.values["support"],
+    result.values["document_ids"],
+    clades=result.values["consensus_clades"],
+)
+```
+
+This is the tree of the result's Newick string, and each percentage is the support of the clade it
+stands on. Without `clades` (a result saved by an earlier version may lack them) the tree is built
+from `support` alone, with a warning, because the number of trees behind each clade is then unknown.
 
 ## Provenance
 

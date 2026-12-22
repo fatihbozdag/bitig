@@ -31,12 +31,12 @@ Import from `bitig`:
 | `MFWExtractor(n=..., scale=..., lowercase=...)` | Corpus | top-n words: z-scored relative frequencies (default), L1 / L2 row-normalised counts, or raw counts |
 | `CharNgramExtractor(n=..., include_boundaries=..., scale=...)` | Corpus | character n-gram counts (delegates to sklearn CountVectorizer) |
 | `WordNgramExtractor(n=..., lowercase=..., scale=...)` | Corpus | word n-gram counts |
-| `PosNgramExtractor(n=..., tagset=..., spacy_model=...)` | Corpus | spaCy POS n-gram counts |
-| `DependencyBigramExtractor(spacy_model=..., lowercase=...)` | Corpus | (head_lemma, dep, child_lemma) triple counts |
+| `PosNgramExtractor(n=..., tagset=..., language=..., spacy_model=...)` | Corpus | POS n-gram counts (spaCy, or Stanza for Turkish) |
+| `DependencyBigramExtractor(language=..., spacy_model=..., lowercase=...)` | Corpus | (head_lemma, dep, child_lemma) triple counts |
 | `FunctionWordExtractor(wordlist=..., language=..., scale=...)` | Corpus | counts of the bundled per-language function words |
 | `PunctuationExtractor()` | Corpus | counts of the 32 ASCII punctuation characters |
 | `ReadabilityExtractor(indices=..., language=...)` | Corpus | per-language readability indices (English default: Flesch, FK-grade, Gunning Fog) |
-| `SentenceLengthExtractor(spacy_model=...)` | Corpus | mean, SD, skew of per-sentence tokens |
+| `SentenceLengthExtractor(language=..., spacy_model=...)` | Corpus | mean, SD, skew of per-sentence tokens |
 | `LexicalDiversityExtractor(indices=...)` | Corpus | TTR, MATTR, MTLD, HD-D, Yule's K/I, Herdan's C, Simpson's D |
 | `SentenceEmbeddingExtractor(model=...)` | Corpus | sentence-transformers pooled embedding (extra: `bitig[embeddings]`) |
 | `ContextualEmbeddingExtractor(model=..., layer=..., pool=...)` | Corpus | HF transformer hidden-state vectors (extra: `bitig[embeddings]`) |
@@ -45,6 +45,11 @@ Import from `bitig`:
 
 Each extractor above is an sklearn-style object; `fit_transform(corpus)` returns a
 `FeatureMatrix`.
+
+`PosNgramExtractor`, `DependencyBigramExtractor` and `SentenceLengthExtractor` parse the text. They
+load the default model of the corpus language (for English `en_core_web_trf`; Turkish is parsed by
+Stanza), see [Languages](languages.md). `language=` overrides the corpus language, and
+`spacy_model=` names another model, which spaCy loads.
 
 #### MFWExtractor
 `MFWExtractor(n=200, scale="zscore", lowercase=True)`
@@ -57,6 +62,9 @@ topic-invariant (MFW is topic-sensitive; see `CategorizedCharNgramExtractor`).
 `lowercase=False` (plus `min_df=1`, `max_df=1.0`). Under `scale="zscore"` each value is
 the relative frequency `count / document token count`, z-scored with the fitted column
 means and SDs; `"l1"` rows sum to 1 over the retained words; `"none"` is raw counts.
+With `lowercase=False`, "The" and "the" are two features. New Forensic Lab cases, the GUI and
+`bitig init` projects set `lowercase: true`, and the command-line methods always fold case, so pass
+`lowercase=True` to match them.
 
 #### CharNgramExtractor
 `CharNgramExtractor(n=3, include_boundaries=False, scale="none", max_features=None)`
@@ -76,24 +84,25 @@ or you specifically need word-level semantic sensitivity.
 you don't want z-scoring. Bigrams useful for detecting fixed expressions.
 *Don't use when:* n ≥ 3 in small corpora — sparsity dominates. Use `MFWExtractor`
 for unigrams unless you need raw counts.
-*Expect:* dense count matrix; vocabulary grows fast with n.
+*Expect:* dense count matrix; vocabulary grows fast with n. `lowercase=False` keeps "The" and
+"the" apart; the GUI Study page writes `lowercase: true`.
 
 #### PosNgramExtractor
-`PosNgramExtractor(n=2, tagset="coarse", spacy_model="en_core_web_trf")`
+`PosNgramExtractor(n=2, tagset="coarse", language=None, spacy_model=None)`
 
 *Use when:* you want syntactic-style features (sequences of part-of-speech tags) —
 insensitive to content words, sensitive to register and syntactic register.
-*Don't use when:* your spaCy pipeline doesn't include a tagger (most `_trf` models
-do), or your corpus is very small per-doc.
+*Don't use when:* the model you name in `spacy_model=` assigns no part-of-speech tags, or
+your corpus is very small per-doc.
 *Expect:* dense count matrix over POS n-grams. `tagset="coarse"` (default) uses the
 Universal POS tags (`token.pos_`; fewer dimensions); `tagset="fine"` uses the model's
 fine-grained tags (`token.tag_`). Any other `tagset` is an error.
 
 #### DependencyBigramExtractor
-`DependencyBigramExtractor(spacy_model="en_core_web_trf", lowercase=True)`
+`DependencyBigramExtractor(language=None, spacy_model=None, lowercase=True)`
 
 *Use when:* you want syntax-sensitive style features — specifically, the
-(head-lemma, dependency-relation, child-lemma) triples parsed by spaCy.
+(head-lemma, dependency-relation, child-lemma) triples from the parser.
 *Don't use when:* your parser is a bottleneck; dependency parsing is the slowest
 step in the spaCy pipeline and you may be able to substitute POS n-grams.
 *Expect:* dense count matrix over `head|dep|child` lemma triples.
@@ -135,7 +144,7 @@ default is used — for English `flesch`, `flesch_kincaid`, `gunning_fog`; `cole
 `ari` and `smog` are also available via `indices=`.
 
 #### SentenceLengthExtractor
-`SentenceLengthExtractor(spacy_model="en_core_web_trf")`
+`SentenceLengthExtractor(language=None, spacy_model=None)`
 
 *Use when:* you want the sentence-rhythm signature — mean, SD, and skew of
 per-sentence token counts. Small but strong stylistic signal.

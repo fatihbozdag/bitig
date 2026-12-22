@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import inspect
 import warnings
-from typing import Literal
+from typing import Any, Literal
 
 import numpy as np
 from sklearn.isotonic import IsotonicRegression
@@ -164,6 +164,14 @@ class CalibratedScorer:
         self.prior_target_: float | None = None
         self._mean = 0.0
         self._sd = 1.0
+
+    def __setstate__(self, state: dict[str, Any]) -> None:
+        if state.get("method") == "platt" and state.get("fitted") and "_mean" not in state:
+            raise ValueError(
+                "this Platt calibrator was fitted by an older bitig version, whose likelihood "
+                "ratios depended on the units of the scores; fit it again"
+            )
+        self.__dict__.update(state)
 
     def _standardise(self, scores: np.ndarray) -> np.ndarray:
         """Scores in calibration-set standard deviations, as one column (Platt only)."""

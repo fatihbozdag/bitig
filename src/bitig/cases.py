@@ -1587,8 +1587,8 @@ def fork_case(
 
     Evidence files and the control-corpus reference carry over, as do the
     recipe and overrides, unchanged: a fork of a case that keeps upper and
-    lower case apart does so too, and gives the parent's results on the same
-    evidence. Runs, report draft, and the signed state do not carry over.
+    lower case apart does so too. Results can still differ from the parent's if a
+    method changed between bitig versions. Runs, report draft, and the signed state do not carry over.
     The new Case is created under ``cases_root`` (defaults to the parent of
     ``src_dir``, mirroring the source layout) and is freshly hashed.
 

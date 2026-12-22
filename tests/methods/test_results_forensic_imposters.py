@@ -102,3 +102,20 @@ def test_equal_counts_draw_nothing_and_keep_their_scores(monkeypatch: pytest.Mon
     values = _run(corpus).values
     assert all(set(used.values()) == {3} for used in seen)
     assert "documents_drawn_per_author" not in values
+
+
+@pytest.mark.filterwarnings("ignore:general_imposters")
+@pytest.mark.parametrize(("n_candidate", "n_impostor"), [(12, 2), (2, 12)])
+def test_cosine_is_not_measured_from_the_largest_author(n_candidate: int, n_impostor: int) -> None:
+    """The mean of all training documents lies near the author with the most of them.
+
+    Measured from there, unrelated texts scored far below chance for a candidate with many
+    documents and far above it for one with few.
+    """
+    counts = {"A": n_candidate, **dict.fromkeys("BCDE", n_impostor)}
+    scores: list[float] = []
+    for seed in range(25):
+        corpus = _corpus(counts, seed=seed, spread=0.8)
+        values = _run(corpus, base_delta="cosine").values
+        scores += values["scores"].values()
+    assert abs(np.mean(scores) - values["chance"]) < 0.15

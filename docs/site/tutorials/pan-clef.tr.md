@@ -177,7 +177,7 @@ print(f"mean score (target trials): {scores[labels == 1].mean():.3f}")
 print(f"mean score (non-target):    {scores[labels == 0].mean():.3f}")
 ```
 
-Bu yapay kurulumdaki çıktı (numpy 2.5.3 ve scikit-learn 1.10.0 ile bitig 0.3.2):
+Bu yapay kurulumdaki çıktı (bitig'in geliştirme sürümü, numpy 2.5.3 ve scikit-learn 1.10.0 ile):
 
 ```
 Corpus: 80 documents from 40 authors
@@ -213,17 +213,21 @@ print(f"log-LR range:               [{test_log_lrs.min():.2f}, {test_log_lrs.max
 ```
 
 ```
-calibrated posterior range: [0.11, 0.81]
-log-LR range:               [-0.79, 0.73]
+UserWarning: 3 log-LR value(s) reached the calibration-size cap (|log10 LR| <= 1.68); the calibration set cannot support stronger evidence
+calibrated posterior range: [0.02, 0.95]
+log-LR range:               [-1.68, 1.35]
 ```
 
 `predict_log_lr` kalibrasyon kümesinin önsel oranını (burada 21 hedef / 27 hedef-dışı
 deneme) böler; bu yüzden log-LR, posterior'un logit'i ile aynı değildir. Her değer **tek bir
-denemenin** LR'sidir: buradaki her aynı-yazar test denemesi log₁₀ LR = +0,73 (LR ≈ 5,4)
-alır, farklı-yazar denemeleri −0,79 ile +0,15 arasında kalır (LR ≈ 0,16 ile 1,4). Platt
-ölçekleme (`sklearn` `LogisticRegression`, varsayılan düzenlileştirmesiyle) puanlar
-sınıfları kusursuz ayırsa bile posterior'ları (0, 1) aralığının epey içinde tutar; bu
-nedenle bu LR'ler ılımlıdır.
+denemenin** LR'sidir: buradaki her aynı-yazar test denemesi log₁₀ LR = +1,35 (LR ≈ 22)
+alır, farklı-yazar denemeleri −1,68 ile +0,19 arasında kalır (LR ≈ 0,02 ile 1,6).
+
+Kalibrasyon kümesinde puanlar iki sınıfı kusursuz ayırır; bu yüzden kanıtın ne kadar güçlü
+olabileceğini kalibrasyon denemelerinin sayısı sınırlar. Platt'ın yumuşatılmış hedefleri
+uydurulan eğriyi sonlu tutar ve `|log₁₀ LR|`, `log₁₀(n)` ile, burada `log₁₀(48)` = 1,68
+ile sınırlanır. Uyarı, üç farklı-yazar denemesinin bu sınıra ulaştığını bildirir. Bkz.
+[Kalibrasyon](../forensic/calibration.md#platt-kalibrasyonu).
 
 ## 6. PAN değerlendirmesi
 
@@ -249,19 +253,20 @@ Yapay kurulumdaki çıktı:
   auc          1.000
   c_at_1       0.999
   f05u         0.960
-  brier        0.043
-  ece          0.192
-  cllr_bits    0.324
+  brier        0.013
+  ece          0.068
+  cllr_bits    0.128
   n_target     19
   n_nontarget  13
 ```
 
 Rastgele 60/40 bölme 32 test denemesi bırakır (19 aynı-yazar, 13 farklı-yazar). Bir
-farklı-yazar denemesi p = 0,524 ile 0,05'lik bandın içinde kalır, yani yanıtsız sayılır.
+farklı-yazar denemesi p = 0,549 ile 0,05'lik bandın içinde kalır, yani yanıtsız sayılır.
 PAN değerlendiricisi yalnızca tam p = 0,5'i yanıtsız sayar; varsayılan budur
 (`c_at_1_margin=0.0`, `f05u_margin=0.0`) ve yayımlanmış PAN puanlarıyla yalnızca
-varsayılan karşılaştırılabilir. AUC kusursuzdur, ancak ECE (0,19) ve C_llr (0,32 bit)
-kalibre edilmiş çıktıların fazla temkinli (düşük güvenli) olduğunu gösterir.
+varsayılan karşılaştırılabilir. AUC kusursuzdur. ECE (0,07) ve C_llr (0,13 bit) düşüktür
+ama 0 değildir: aynı-yazar denemeleri 1 yerine p = 0,95 alır ve bir farklı-yazar
+denemesinin LR'si 1'in biraz üzerindedir.
 
 ## 7. Tippett grafiği
 
@@ -348,7 +353,7 @@ print(f"report: {run_dir / 'report.html'}")
 ```
 
 ```
-case T_A30_same: log10 LR = +0.73, LR = 5.37
+case T_A30_same: log10 LR = +1.35, LR = 22.32
 report: pan_demo/report.html
 ```
 

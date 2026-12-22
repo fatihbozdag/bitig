@@ -155,3 +155,16 @@ def test_nest_clades_attaches_each_clade_to_its_smallest_container() -> None:
         frozenset("ab"): [],
         frozenset("fg"): [],
     }
+
+
+def test_small_subsample_that_resolves_nothing_warns() -> None:
+    docs = [
+        Document(id=f"{a}{i}", text=f"{a} {a} {a} common word {a} common x{i}", metadata={})
+        for a in ("red", "blue", "green", "black")
+        for i in range(4)
+    ]
+    with pytest.warns(UserWarning, match=r"unresolved; raise subsample \(now 0\.2\)"):
+        result = BootstrapConsensus(
+            mfw_bands=[5], replicates=60, subsample=0.2, seed=1
+        ).fit_transform(Corpus(documents=docs))
+    assert result.values["consensus_clades"] == []

@@ -17,6 +17,7 @@ unresolved is a polytomy. The tree is emitted as Newick and as ``values["consens
 from __future__ import annotations
 
 import re
+import warnings
 from collections import Counter
 from collections.abc import Iterable, Mapping
 from typing import Any
@@ -106,6 +107,15 @@ class BootstrapConsensus:
             for clade, s in support.items()
             if s > self.support_threshold and eligible_trees[clade] >= min_eligible
         }
+        if not majority and any(s > self.support_threshold for s in support.values()):
+            warnings.warn(
+                "bootstrap_consensus: no clade above support_threshold could have appeared in "
+                f"at least {min_eligible} of the {total_dendrograms} trees, so the tree is "
+                f"unresolved; raise subsample (now {self.subsample:g}) or, if only a few trees "
+                "were built, replicates",
+                UserWarning,
+                stacklevel=2,
+            )
         accepted = select_compatible_clades(majority, eligible_trees)
         newick = _build_newick(doc_ids, accepted)
 

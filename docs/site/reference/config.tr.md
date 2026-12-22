@@ -111,6 +111,12 @@ kullanan bir çalışmayı reddeder. Bu türler Python API'si üzerinden kullan�
 `cluster` yöntemi ham sayım aldığında `bitig run` uyarı verir, çünkü o zaman uzaklıklara metin
 uzunluğu baskın gelir.
 
+`lowercase` varsayılanı `mfw` ve `word_ngram` için `false`'tur; bu nedenle onu belirtmeyen, elle
+yazılmış bir çalışma "The" ile "the" biçimlerini ayrı sayar. `bitig init` ve GUI ile oluşturulan
+çalışmalar ile yeni Forensic Lab vakaları `lowercase: true` yazar; komut satırındaki yöntemler de
+büyük/küçük harf ayrımını her zaman yok sayar. Kendi sözcük listelerini oluşturan `verify` ve
+`rolling_delta` için `lowercase` varsayılanı `true`'dur.
+
 Bir özniteliğin sözcük dağarcığı ve z-puanları, etiketsiz (sorgulanan) olanlar dahil,
 `corpus.filter` sonrasında kalan tüm belgeler üzerinde uydurulur. `--test-filter` ile çalıştırılan
 `bitig delta` ve `bitig bayesian` bunları yalnızca eğitim belgeleri üzerinde uydurur; bu nedenle
@@ -140,11 +146,11 @@ ve `features` kullanmaz.
 | `zeta` | Craig's Zeta; `group_by` gerektirir. Parametreler: `variant` (varsayılan `classic`, `eder`), `top_k` (varsayılan 20), `min_df`, `group_a`, `group_b` (ikisi birlikte ya da hiçbiri; varsayılan: en büyük iki grup). |
 | `reduce` | Boyut indirgeme; `features` gerektirir. `variant`: `pca` (varsayılan), `mds`, `tsne`, `umap` (ek: `bitig[cluster]`); `n_components` (varsayılan 2) ve alttaki kestiricinin kendi anahtar sözcük argümanları. |
 | `cluster` | Kümeleme; `features` gerektirir. `variant`: `hierarchical` (varsayılan; `n_clusters`, `linkage`, `metric`), `kmeans` (`n_clusters`, `random_state`, `n_init`), `hdbscan` (`min_cluster_size`, `min_samples`, `metric`; ek: `bitig[cluster]`). |
-| `consensus` | Önyükleme fikir birliği ağacı. Parametreler: `mfw_bands` (varsayılan `[100, 200, 300]`), `replicates` (varsayılan 20), `subsample`, `support_threshold`, `seed`. |
+| `consensus` | Önyükleme fikir birliği ağacı. Parametreler: `mfw_bands` (varsayılan `[100, 200, 300]`), `replicates` (varsayılan 20), `subsample` (varsayılan 0.8), `support_threshold` (varsayılan 0.5), `seed`. Sonuç `newick`, `consensus_clades` (ağacın kladları) ve `support` (görülen her klad) değerlerini içerir; bkz. [Yöntemler](../concepts/methods.md#bootstrapconsensus). |
 | `classify` | sklearn sınıflandırıcısı; `features` ve her belgede bir `group_by` etiketi gerektirir (yoksa etiketsiz belgeleri adlarıyla bildirerek başarısız olur). `estimator`: `logreg` (varsayılan), `svm_linear`, `svm_rbf`, `rf`, `hgbm`. Çapraz doğrulama bir `cv:` bloğunda belirtilir (aşağıda). |
 | `bayesian` | Wallace–Mosteller yazar tespiti; `features` ve `group_by` gerektirir. Parametre: `prior_alpha` (varsayılan 1.0). |
 | `rolling_delta` | Uzun metinler üzerinde kayan Delta; `group_by` ve `target_ids` gerektirir. `target_ids` içindeki her öğe derlemde bir belge olmalıdır. Parametreler: `window_size`, `step`, `base_delta`, `mfw_n`, `lowercase`. |
-| `verify` | General Impostors ile yazar doğrulama; `group_by`, `target_ids` ve `candidate` gerektirir. `target_ids` içindeki her öğe derlemde bir belge olmalıdır. Parametreler: `n_iter`, `feature_frac`, `impostor_n`, `base_delta`, `mfw_n`, `lowercase`, `threshold`, `seed`. |
+| `verify` | General Impostors ile yazar doğrulama; `group_by`, `target_ids` ve `candidate` gerektirir. `target_ids` içindeki her öğe derlemde bir belge olmalıdır. Parametreler: `n_iter`, `feature_frac`, `impostor_n`, `base_delta`, `mfw_n`, `lowercase`, `threshold`, `seed`. Yazarların belge sayıları farklıysa her yinelemede aday ve örneklenen her sahte aday için aynı sayıda belge çekilir ve uyarı verilir; bkz. [Doğrulama](../forensic/verification.md). |
 
 ### cv (classify)
 

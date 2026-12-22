@@ -144,6 +144,14 @@ class BaseFeatureExtractor(BaseEstimator, TransformerMixin):
     def fit_transform(self, corpus: Corpus | list, y: Any = None) -> FeatureMatrix:
         return self.fit(corpus).transform(corpus)
 
+    def __getstate__(self) -> dict[str, Any]:
+        # A loaded parser is large, and Stanza's cannot be pickled at all; the parsing
+        # extractors load it again when they need it.
+        state: dict[str, Any] = dict(super().__getstate__())
+        if "_pipeline" in state:
+            state["_pipeline"] = None
+        return state
+
     def _provenance(self, corpus: Corpus) -> str:
         from bitig.plumbing.hashing import hash_mapping
 

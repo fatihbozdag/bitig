@@ -27,6 +27,14 @@ The fraction of winning iterations is the verification score in [0, 1]. Q must b
 all m sampled impostors, so with no authorship signal it wins about `1/(1+m)` of the
 time: that chance level, not 0.5, is the baseline to read a score against.
 
+That level holds for a single known document. With several, the default `"centroid"`
+compares Q with their mean but with impostor documents one at a time, and the score moves
+away from chance whoever wrote Q. In a simulation without author differences (16 impostor
+documents, 4 per iteration, chance 0.20), four known documents gave a mean score of 0.08
+with cosine on z-scores, 0.76 with cosine on relative frequencies and 0.89 with minmax.
+Calibrate on trials with the same number of known documents and the same settings as the
+case.
+
 ```python
 from bitig.features import MFWExtractor
 from bitig.forensic import GeneralImpostors
@@ -77,10 +85,26 @@ its chance level, never as a likelihood ratio. Only the corpus-level variant rep
 between chance and 1 and must exceed chance (a lower value raises `ValueError`). Their
 scores differ; a parity test checks they reach the same verdict on unambiguous cases.
 
-`chance` is the no-signal win rate only when every author has the same number of training
-documents. Otherwise the corpus-level variant gives a `UserWarning` and lists the counts in
-`training_documents_per_author`. It raises `ValueError` for `target_ids` that are not in the
-corpus.
+In the corpus-level variant every centroid of an iteration is built from the same number of
+documents. When authors have unequal numbers of training documents, each iteration draws, for
+the candidate and every sampled impostor, the smallest number any of them has, and measures
+`cosine` from the mean of the drawn documents. The variant
+then gives a `UserWarning` and adds two values to the result:
+`training_documents_per_author` (the counts) and `documents_drawn_per_author` (`min` and
+`max` over the iterations, because the number depends on which impostors were sampled).
+The documents left out cost power, above all when one author has a single document. On
+1500-word excerpts from French, German and Spanish novels with four impostor authors and
+`burrows`, the true author was verified in 143 of 240 trials with four documents per author,
+and in 39 of 240 with eight documents for the candidate and one per impostor. Give every
+author several documents.
+
+`chance` is the average for unrelated texts, not a limit. The iterations reuse the same few
+documents, so single scores vary widely: with four documents per author, the default
+threshold verified 8–18 % of unrelated authors, on these novels and on synthetic texts
+without author differences (`burrows` and `cosine`). Read `verified` as a screening aid, not
+as a test at the 5 % level.
+
+The corpus-level variant raises `ValueError` for `target_ids` that are not in the corpus.
 
 ## Unmasking
 
@@ -119,6 +143,11 @@ result.values["accuracy_curve"]    # list[float], length n_rounds
 result.values["accuracy_drop"]     # scalar summary (curve[0] - curve[-1])
 result.values["eliminated_per_round"]   # auditable per-round feature removal
 ```
+
+Language-dependent extractors such as `FunctionWordExtractor` use the language of the `Corpus`
+inputs. Two corpora of different languages raise `ValueError`. Plain strings and `Document`
+objects carry no language; if neither input is a `Corpus`, English is used. For texts in
+another language, pass `Corpus(documents=[...], language="tr")`.
 
 ### When to pick which
 

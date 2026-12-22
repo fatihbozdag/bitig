@@ -107,6 +107,11 @@ refuses a study that uses them. They are available from the Python API.
 and `function_word`; `punctuation` always gives raw counts. `bitig run` warns when a `delta`,
 `reduce` or `cluster` method gets raw counts, because text length then dominates the distances.
 
+`lowercase` defaults to `false` for `mfw` and `word_ngram`, so a hand-written study that omits it
+counts "The" and "the" separately. Studies from `bitig init` and the GUI, and new Forensic Lab
+cases, write `lowercase: true`, and the command-line methods always fold case. For `verify` and
+`rolling_delta`, which build their own word list, `lowercase` defaults to `true`.
+
 The vocabulary and z-scores of a feature are fitted on every document left after `corpus.filter`,
 including unlabelled (questioned) ones. `bitig delta` and `bitig bayesian` with `--test-filter`
 fit them on the training documents only, so their results can differ from a study's. `classify`
@@ -133,11 +138,11 @@ unique and a plain folder name (no `/` or `\`, not `.`, `..` or `resolved_config
 | `zeta` | Craig's Zeta; needs `group_by`. Params: `variant` (`classic` default, `eder`), `top_k` (default 20), `min_df`, `group_a`, `group_b` (both or neither; default: the two largest groups). |
 | `reduce` | Dimensionality reduction; needs `features`. `variant`: `pca` (default), `mds`, `tsne`, `umap` (extra `bitig[cluster]`); `n_components` (default 2) plus the underlying estimator's own keyword arguments. |
 | `cluster` | Clustering; needs `features`. `variant`: `hierarchical` (default; `n_clusters`, `linkage`, `metric`), `kmeans` (`n_clusters`, `random_state`, `n_init`), `hdbscan` (`min_cluster_size`, `min_samples`, `metric`; extra `bitig[cluster]`). |
-| `consensus` | Bootstrap consensus tree. Params: `mfw_bands` (default `[100, 200, 300]`), `replicates` (default 20), `subsample`, `support_threshold`, `seed`. |
+| `consensus` | Bootstrap consensus tree. Params: `mfw_bands` (default `[100, 200, 300]`), `replicates` (default 20), `subsample` (default 0.8), `support_threshold` (default 0.5), `seed`. The result holds `newick`, `consensus_clades` (the clades of the tree) and `support` (every clade seen); see [Methods](../concepts/methods.md#bootstrapconsensus). |
 | `classify` | sklearn classifier; needs `features` and a `group_by` label on every document (it fails and names the unlabelled ones otherwise). `estimator`: `logreg` (default), `svm_linear`, `svm_rbf`, `rf`, `hgbm`. Cross-validation in a `cv:` block (below). |
 | `bayesian` | Wallace–Mosteller attribution; needs `features` and `group_by`. Param: `prior_alpha` (default 1.0). |
 | `rolling_delta` | Rolling Delta over long texts; needs `group_by` and `target_ids`. Every `target_ids` entry must be a document in the corpus. Params: `window_size`, `step`, `base_delta`, `mfw_n`, `lowercase`. |
-| `verify` | General Impostors verification; needs `group_by`, `target_ids` and `candidate`. Every `target_ids` entry must be a document in the corpus. Params: `n_iter`, `feature_frac`, `impostor_n`, `base_delta`, `mfw_n`, `lowercase`, `threshold`, `seed`. |
+| `verify` | General Impostors verification; needs `group_by`, `target_ids` and `candidate`. Every `target_ids` entry must be a document in the corpus. Params: `n_iter`, `feature_frac`, `impostor_n`, `base_delta`, `mfw_n`, `lowercase`, `threshold`, `seed`. When authors have different numbers of documents, each iteration draws the same number for the candidate and every sampled impostor, with a warning; see [Verification](../forensic/verification.md). |
 
 ### cv (classify)
 
