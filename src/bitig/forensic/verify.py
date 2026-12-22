@@ -145,8 +145,11 @@ class GeneralImpostors:
             With ``values["score"]`` in [0, 1] (higher = more likely same author),
             ``values["wins"]`` raw iteration-win count, and sampling counts in ``params``.
             ``values["chance"]`` is ``1 / (1 + impostor_sample_size)``, the average score
-            without any authorship signal. It is left out for ``centroid`` and ``nearest``
-            with several known documents, where it does not hold.
+            without any authorship signal when the known and the impostor documents are about
+            equally long and the impostors resemble Q as much as the candidate does. On
+            relative frequencies, longer known documents push the score up and shorter ones
+            push it down. It is left out for ``centroid`` and ``nearest`` with
+            several known documents, where it does not hold.
 
         Notes
         -----

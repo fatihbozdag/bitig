@@ -540,7 +540,9 @@ def test_impostors_page_gives_the_same_result_as_the_api(
     from bitig.forensic import GeneralImpostors
     from bitig.io import load_corpus
 
-    _corpus(tmp_path, "known", metadata=False)
+    known_dir = _corpus(tmp_path, "known", metadata=False)
+    for path in known_dir.glob("*.txt"):
+        path.write_text("a few plain words here and four more words", encoding="utf-8")
     _corpus(tmp_path, "pool", metadata=False)
     q_file = _text_file(tmp_path, "q_doc.txt")
 
@@ -574,7 +576,8 @@ def test_impostors_page_gives_the_same_result_as_the_api(
         for key, value in expected.values.items():
             if isinstance(value, float):
                 assert f"**`{key}`**: `{value}`" in _texts(user)
-        assert "`chance` is the average score of unrelated texts" in _texts(user)
+        assert "known texts 9 words, impostor texts 5 words" in _texts(user)
+        assert "only when these two lengths are about equal" in _texts(user)
 
     _drive(scenario)
     assert threads and threads[0] is not threading.main_thread()

@@ -54,7 +54,7 @@ Each cell gives the mean score, then the share of trials that score 0.6 or more
 | minmax on relative frequencies | another author | 0.19, 2 % | 0.62, 56 % |
 | | the candidate | 0.39, 17 % | 0.83, 82 % |
 
-Three limits remain:
+Four limits remain:
 
 - Scores become less extreme as known documents are added, because each score averages over
   them. In the z-score setting above, the share of true authors at 0.6 or more fell from 37 %
@@ -70,6 +70,31 @@ Three limits remain:
   documents by the same author also raise the score: with 16 excerpts by only four authors
   (French, German and Spanish novels) and one known document, texts by another author scored
   0.23–0.28 against a chance of 0.20. Use many impostor authors who write in the same genre.
+- Chance also assumes that the known and the impostor documents are about equally long. A longer
+  text gives less noisy frequencies, so on relative frequencies longer known documents push
+  the score up whoever wrote Q, and shorter ones push it down. Cosine on z-scores shifts less,
+  and not always in that direction. Cut the known and impostor texts into excerpts of the same
+  length. The length of Q did not shift the mean score of unrelated texts in the simulation or
+  the novels (500 and 5000 words, others 1500).
+
+Mean score of texts by another author when the known document has a different length from the
+impostor documents and Q (1500 words each; one known document, 16 impostor documents, 500 most
+frequent words, chance 0.20). The simulation has no author differences (150 trials per cell); the
+novels are the English ones above (200 trials):
+
+| Known document | Data | cosine on z-scores | cosine on relative frequencies | minmax on relative frequencies |
+|---|---|---|---|---|
+| 500 words | simulation | 0.10 | 0.00 | 0.00 |
+| | novels | 0.14 | 0.08 | 0.02 |
+| 1500 words | simulation | 0.21 | 0.21 | 0.21 |
+| | novels | 0.19 | 0.21 | 0.20 |
+| 5000 words | simulation | 0.30 | 0.79 | 0.90 |
+| | novels | 0.19 | 0.37 | 0.42 |
+
+With character 3-grams on the same novels (80 trials), a known document of 5000 instead of 1500
+words changed these means from 0.26 to 0.12, from 0.22 to 0.64 and from 0.22 to 0.77. Cosine on
+raw counts, the default of the Forensic page in the GUI, gives the same scores as cosine on
+relative frequencies: with 5000 words, 64 % of the texts by another author scored 0.6 or more.
 
 ```python
 from bitig.features import MFWExtractor
@@ -86,7 +111,7 @@ impostors = slice_by_ids(fm, impostor_doc_ids)
 gi = GeneralImpostors(n_iterations=100, feature_subsample_rate=0.5, seed=42)
 result = gi.verify(questioned=q_fm, known=known_fm, impostors=impostors)
 result.values["score"]       # in [0, 1]
-result.values["chance"]      # 1 / (1 + m), the average score without an authorship signal
+result.values["chance"]      # 1 / (1 + m), the average score without an authorship signal (see the limits above)
 result.values["wins"]        # raw winning-iteration count
 ```
 
