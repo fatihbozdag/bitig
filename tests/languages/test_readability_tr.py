@@ -24,6 +24,18 @@ def test_count_syllables_turkish_circumflex_vowels() -> None:
     assert count_syllables_tr("MİLLÎ") == 2
 
 
+def test_turkish_readability_handles_decomposed_unicode() -> None:
+    """NFD spellings must produce the same syllable counts and readability scores."""
+    decomposed_words = ("ka\u0302g\u0306ıt", "ha\u0302la\u0302", "su\u0302ku\u0302n", "milli\u0302")
+    expected = (2, 2, 2, 2)
+    assert tuple(count_syllables_tr(word) for word in decomposed_words) == expected
+
+    composed_text = "Kâğıt hâlâ sükûn millî."
+    decomposed_text = "Ka\u0302g\u0306ıt ha\u0302la\u0302 su\u0302ku\u0302n milli\u0302."
+    assert atesman(decomposed_text) == atesman(composed_text)
+    assert bezirci_yilmaz(decomposed_text) == bezirci_yilmaz(composed_text)
+
+
 def test_atesman_scoring_sense() -> None:
     """Shorter simpler Turkish prose → higher Ateşman. Reference: paper worked example."""
     simple = "Ali okula gitti. Kedi uyudu. Hava güzeldi."
