@@ -44,6 +44,60 @@ class TestClassifyNgram:
         assert classify_ngram("e t", left="h", right="h") == "multi_word"
         assert classify_ngram("t h", left=" ", right="e") == "multi_word"
 
+    @pytest.mark.parametrize("space", [" ", "\n", "\t", "\u00a0"])
+    def test_any_whitespace_between_words_is_multi_word(self, space: str) -> None:
+        assert classify_ngram(f"a{space}b", left="", right="") == "multi_word"
+        assert classify_ngram(f"ab{space}", left="", right="c") == "space"
+
+    @pytest.mark.parametrize("mark", list(",.;:!?()\"'-\u201c\u201d\u2019\u2014*"))
+    def test_neighbouring_punctuation_is_a_word_boundary(self, mark: str) -> None:
+        assert classify_ngram("the", left=mark, right="r") == "prefix"
+        assert classify_ngram("ing", left="n", right=mark) == "suffix"
+        assert classify_ngram("the", left=" ", right=mark) == "whole_word"
+
+    @pytest.mark.parametrize("joiner", ["'", "\u2019", "-", "\u2010", "\u2011"])
+    def test_apostrophe_or_hyphen_between_letters_is_word_internal(self, joiner: str) -> None:
+        assert classify_ngram("don", left=" ", right=f"{joiner}t") == "prefix"
+        assert classify_ngram("fas", left=f"d{joiner}", right="hi") == "mid_word"
+        # Not between two letters: a closing quote, a dash written as two hyphens, a number.
+        assert classify_ngram("ogs", left="ed", right=f"{joiner} ") == "suffix"
+        assert classify_ngram("ogs", left="ed", right=joiner * 2) == "suffix"
+        assert classify_ngram("the", left=f"0{joiner}", right="re") == "prefix"
+
+    @pytest.mark.parametrize("mark", ["\u0301", "\u00ad", "_"])
+    def test_accent_soft_hyphen_and_underscore_do_not_end_a_word(self, mark: str) -> None:
+        assert classify_ngram("sum", left=mark, right="e") == "mid_word"
+
+
+def _categories(text: str, ngram: str) -> list[str]:
+    fm = CategorizedCharNgramExtractor(n=len(ngram)).fit_transform(
+        Corpus(documents=[Document(id="d", text=text)])
+    )
+    counts = dict(zip(fm.feature_names, fm.X[0], strict=True))
+    return sorted(
+        name.split("|")[1]
+        for name, n in counts.items()
+        if name.startswith(f"{ngram}|")
+        for _ in range(int(n))
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "ngram", "expected"),
+    [
+        ("He was running, and (singing).", "ing", ["mid_word", "suffix", "suffix"]),
+        ('"there" (then) the, the', "the", ["prefix", "prefix", "whole_word", "whole_word"]),
+        ("don't 'don'", "don", ["prefix", "whole_word"]),
+        ("an old-fashioned one.", "fas", ["mid_word"]),
+        ("an old-fashioned one.", "one", ["mid_word", "whole_word"]),
+        ("see\nit see it", "e\ni", ["multi_word"]),
+    ],
+)
+def test_categories_of_the_occurrences_in_a_text(
+    text: str, ngram: str, expected: list[str]
+) -> None:
+    assert _categories(text, ngram) == expected
+
 
 class TestCategoryFiltering:
     """CategorizedCharNgramExtractor must keep only the requested categories."""

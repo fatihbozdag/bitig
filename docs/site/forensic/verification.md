@@ -72,8 +72,9 @@ Four limits remain:
   0.23–0.28 against a chance of 0.20. Use many impostor authors who write in the same genre.
 - Chance also assumes that the known and the impostor documents are about equally long. A longer
   text gives less noisy frequencies, so on relative frequencies longer known documents push
-  the score up whoever wrote Q, and shorter ones push it down. Cosine on z-scores shifts less,
-  and not always in that direction. Cut the known and impostor texts into excerpts of the same
+  the score up whoever wrote Q, and shorter ones push it down. Cosine on z-scores is also
+  affected, but not always in that direction: with character 3-grams, longer known documents
+  push the score down, also for the true author. Cut the known and impostor texts into excerpts of the same
   length. The length of Q did not shift the mean score of unrelated texts in the simulation or
   the novels (500 and 5000 words, others 1500).
 
@@ -93,8 +94,7 @@ novels are the English ones above (200 trials):
 
 With character 3-grams on the same novels (80 trials), a known document of 5000 instead of 1500
 words changed these means from 0.26 to 0.12, from 0.22 to 0.64 and from 0.22 to 0.77. Cosine on
-raw counts, the default of the Forensic page in the GUI, gives the same scores as cosine on
-relative frequencies: with 5000 words, 64 % of the texts by another author scored 0.6 or more.
+raw counts gives the same scores as cosine on relative frequencies.
 
 ```python
 from bitig.features import MFWExtractor
@@ -130,10 +130,45 @@ the same text, the score is meaningless.
 | `aggregate` | `"single"` | With several known documents: `"single"` (one drawn at random per iteration), `"centroid"` (their mean) or `"nearest"` (the most similar one). The last two shift the score with the number of known documents and give a `UserWarning` |
 | `seed` | 42 | RNG seed (feature, impostor and known-document sampling) |
 
+### On the GUI Forensic page
+
+The page offers two feature sets for General Impostors: all character 3-grams (the default) and
+the 500 most frequent words. Both are z-scored relative frequencies, compared with cosine. The
+z-scores are computed over Q, the known texts and the impostor texts together.
+
+The table compares raw counts and z-scores of character 3-grams, computed with the page's own
+functions. Q and the impostor texts have 1500 words. Each cell gives the mean score of texts by
+another author, the mean score of texts by the candidate, and the AUC. English novels: 200 trials
+of each kind (150 with 5000-word known texts), one impostor text per author. French, German and
+Spanish novels: 200 trials, 16 impostor texts by four authors.
+
+| Novels | Known texts × words | Impostor texts | Chance | Raw counts | z-scores |
+|---|---|---|---|---|---|
+| English | 1 × 1500 | 16 | 0.20 | 0.19 / 0.41 / 0.68 | 0.22 / 0.56 / 0.78 |
+| English | 4 × 1500 | 16 | 0.20 | 0.20 / 0.43 / 0.79 | 0.15 / 0.49 / 0.87 |
+| English | 1 × 1500 | 5 | 0.25 | 0.25 / 0.46 / 0.67 | 0.29 / 0.58 / 0.73 |
+| English | 4 × 1500 | 5 | 0.25 | 0.26 / 0.48 / 0.72 | 0.16 / 0.43 / 0.78 |
+| English | 1 × 5000 | 16 | 0.20 | 0.61 / 0.80 / 0.69 | 0.14 / 0.46 / 0.80 |
+| English | 4 × 5000 | 16 | 0.20 | 0.59 / 0.84 / 0.80 | 0.05 / 0.34 / 0.90 |
+| English | 4 × 5000 | 5 | 0.25 | 0.67 / 0.86 / 0.74 | 0.02 / 0.11 / 0.74 |
+| French, German, Spanish | 1 × 1500 | 16 | 0.20 | 0.18 / 0.48 / 0.75 | 0.28 / 0.73 / 0.85 |
+| French, German, Spanish | 4 × 1500 | 16 | 0.20 | 0.20 / 0.50 / 0.82 | 0.19 / 0.64 / 0.91 |
+
+z-scores separate the authors better or equally well in every row. Two points need care:
+
+- With the z-scores, longer known texts lower every score. With four known texts of 5000 words and only five
+  impostor texts, true authors scored 0.11 on average, below chance. A low score is then no
+  evidence against the candidate. The page shows the median lengths of the known and impostor
+  texts: cut both into excerpts of the same length.
+- With one known text, unrelated texts scored slightly above chance (0.28 against 0.20 for the
+  French, German and Spanish novels). With several known texts they scored below it.
+
 ### Ties
 
-Ties break **toward the impostors** (strict `>`). If Q is equally close to K and an
-impostor, the iteration counts as a loss — the forensically conservative choice.
+Ties break **toward the impostors**, in both implementations below. If Q is equally close to K
+and an impostor, the iteration counts as a loss — the forensically conservative choice. Values
+that differ by no more than about `1e-12` count as equal, so that rounding does not decide. Ties
+occur when the same text is filed under the candidate and under an impostor.
 
 ### Two implementations
 

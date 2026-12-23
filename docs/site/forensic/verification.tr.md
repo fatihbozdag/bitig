@@ -38,7 +38,7 @@ Dört sınır kalır:
 - Bilinen belge sayısı arttıkça puanlar uç değerlerden uzaklaşır, çünkü her puan bu belgelerin ortalamasını yansıtır. Yukarıdaki z-puanı ayarında 0,6 ve üzerinde puan alan gerçek yazarların oranı bir bilinen belgeyle %37 iken sekiz belgeyle %9'a düştü; oysa puan iki grubu daha iyi ayırdı (AUC 0,76 ve 0,89). Farklı sayıda bilinen belge için tek bir sabit eşik kullanmayın: kalibrasyonu, vakadakiyle aynı sayıda bilinen belge içeren denemelerle ve aynı ayarlarla yapın.
 - z-puanlı öznitelikler ve `cosine` ile bilinen belgeler, z-puanlarının başlangıç noktasını adaya doğru çeker. Başka yazarların metinleri bu durumda şans düzeyinin biraz altında puan alır: yukarıdaki z-puanı ayarında bir, iki, dört ve sekiz bilinen belgeyle 0,20, 0,18, 0,16 ve 0,13.
 - Şans düzeyi, sahte yazarların Q'ya aday kadar benzediğini varsayar. Sahte yazar olarak yalnızca Jay'in beş Federalist makalesi ve tek bir bilinen makale kullanıldığında, Hamilton ile Madison'dan yanlış olanın yazdığı Q makaleleri, 0,25'lik şans düzeyine karşı ortalama 0,83–0,89 puan aldı. Aynı yazardan birkaç sahte yazar belgesi de puanı yükseltir: yalnızca dört yazardan 16 parça (Fransızca, Almanca ve İspanyolca romanlar) ve tek bir bilinen belgeyle, başka yazarların metinleri 0,20'lik şans düzeyine karşı 0,23–0,28 puan aldı. Aynı türde yazan çok sayıda sahte yazar kullanın.
-- Şans düzeyi, bilinen belgelerle sahte yazar belgelerinin yaklaşık aynı uzunlukta olduğunu da varsayar. Uzun bir metnin frekansları daha az gürültülüdür; bu yüzden göreli frekanslarda daha uzun bilinen belgeler, Q'yu kim yazmış olursa olsun puanı yükseltir, daha kısa olanlar düşürür. z-puanları üzerinde kosinüs daha az kayar, ama her zaman aynı yönde kaymaz. Bilinen metinleri ve sahte yazar metinlerini aynı uzunlukta parçalara bölün. Q'nun uzunluğu, benzetimde ve romanlarda ilgisiz metinlerin ortalama puanını kaydırmadı (500 ve 5000 sözcük, diğerleri 1500).
+- Şans düzeyi, bilinen belgelerle sahte yazar belgelerinin yaklaşık aynı uzunlukta olduğunu da varsayar. Uzun bir metnin frekansları daha az gürültülüdür; bu yüzden göreli frekanslarda daha uzun bilinen belgeler, Q'yu kim yazmış olursa olsun puanı yükseltir, daha kısa olanlar düşürür. z-puanları üzerinde kosinüs de etkilenir, ama her zaman aynı yönde değil: karakter 3-gramlarıyla daha uzun bilinen belgeler puanı düşürür, gerçek yazarınkini de. Bilinen metinleri ve sahte yazar metinlerini aynı uzunlukta parçalara bölün. Q'nun uzunluğu, benzetimde ve romanlarda ilgisiz metinlerin ortalama puanını kaydırmadı (500 ve 5000 sözcük, diğerleri 1500).
 
 Bilinen belgenin uzunluğu sahte yazar belgelerinin ve Q'nun uzunluğundan (her biri 1500 sözcük) farklı olduğunda, başka bir yazarın metinlerinin ortalama puanı (bir bilinen belge, 16 sahte yazar belgesi, en sık 500 sözcük, şans düzeyi 0,20). Benzetimde yazar farkı yoktur (hücre başına 150 deneme); romanlar yukarıdaki İngilizce romanlardır (200 deneme):
 
@@ -51,7 +51,7 @@ Bilinen belgenin uzunluğu sahte yazar belgelerinin ve Q'nun uzunluğundan (her 
 | 5000 sözcük | benzetim | 0,30 | 0,79 | 0,90 |
 | | romanlar | 0,19 | 0,37 | 0,42 |
 
-Aynı romanlarda karakter 3-gramlarıyla (80 deneme), 1500 yerine 5000 sözcüklük bir bilinen belge bu ortalamaları sırasıyla 0,26'dan 0,12'ye, 0,22'den 0,64'e ve 0,22'den 0,77'ye götürdü. Ham sayımlar üzerinde kosinüs, yani GUI'deki Forensic sayfasının varsayılanı, göreli frekanslar üzerinde kosinüsle aynı puanları verir: 5000 sözcükle, başka bir yazarın metinlerinin %64'ü 0,6 ve üzerinde puan aldı.
+Aynı romanlarda karakter 3-gramlarıyla (80 deneme), 1500 yerine 5000 sözcüklük bir bilinen belge bu ortalamaları sırasıyla 0,26'dan 0,12'ye, 0,22'den 0,64'e ve 0,22'den 0,77'ye götürdü. Ham sayımlar üzerinde kosinüs, göreli frekanslar üzerinde kosinüsle aynı puanları verir.
 
 ```python
 from bitig.features import MFWExtractor
@@ -86,9 +86,32 @@ Bir öznitelik matrisi NaN ya da sonsuz değer içeriyorsa `verify` `ValueError`
 | `aggregate` | `"single"` | Birden çok bilinen belge varsa: `"single"` (her yinelemede rastgele çekilen bir belge), `"centroid"` (ortalamaları) veya `"nearest"` (en benzer olanı). Son ikisi puanı bilinen belge sayısına göre kaydırır ve `UserWarning` verir |
 | `seed` | 42 | RNG seed değeri (öznitelik, sahte yazar ve bilinen belge örnekleme) |
 
+### GUI'deki Forensic sayfasında
+
+Sayfa, General Impostors için iki öznitelik kümesi sunar: tüm karakter 3-gramları (varsayılan) ve en sık 500 sözcük. İkisi de kosinüsle karşılaştırılan z-puanlı göreli frekanslardır. z-puanları Q, bilinen metinler ve sahte yazar metinleri üzerinde birlikte hesaplanır.
+
+Tablo, karakter 3-gramlarının ham sayımlarını ve z-puanlarını, sayfanın kendi işlevleriyle hesaplanmış olarak karşılaştırır. Q ve sahte yazar metinleri 1500 sözcüktür. Her hücre başka bir yazarın metinlerinin ortalama puanını, adayın metinlerinin ortalama puanını ve AUC'yi verir. İngilizce romanlar: her türden 200 deneme (5000 sözcüklük bilinen metinlerle 150), yazar başına bir sahte yazar metni. Fransızca, Almanca ve İspanyolca romanlar: 200 deneme, dört yazardan 16 sahte yazar metni.
+
+| Romanlar | Bilinen metin × sözcük | Sahte yazar metni | Şans düzeyi | Ham sayımlar | z-puanları |
+|---|---|---|---|---|---|
+| İngilizce | 1 × 1500 | 16 | 0,20 | 0,19 / 0,41 / 0,68 | 0,22 / 0,56 / 0,78 |
+| İngilizce | 4 × 1500 | 16 | 0,20 | 0,20 / 0,43 / 0,79 | 0,15 / 0,49 / 0,87 |
+| İngilizce | 1 × 1500 | 5 | 0,25 | 0,25 / 0,46 / 0,67 | 0,29 / 0,58 / 0,73 |
+| İngilizce | 4 × 1500 | 5 | 0,25 | 0,26 / 0,48 / 0,72 | 0,16 / 0,43 / 0,78 |
+| İngilizce | 1 × 5000 | 16 | 0,20 | 0,61 / 0,80 / 0,69 | 0,14 / 0,46 / 0,80 |
+| İngilizce | 4 × 5000 | 16 | 0,20 | 0,59 / 0,84 / 0,80 | 0,05 / 0,34 / 0,90 |
+| İngilizce | 4 × 5000 | 5 | 0,25 | 0,67 / 0,86 / 0,74 | 0,02 / 0,11 / 0,74 |
+| Fransızca, Almanca, İspanyolca | 1 × 1500 | 16 | 0,20 | 0,18 / 0,48 / 0,75 | 0,28 / 0,73 / 0,85 |
+| Fransızca, Almanca, İspanyolca | 4 × 1500 | 16 | 0,20 | 0,20 / 0,50 / 0,82 | 0,19 / 0,64 / 0,91 |
+
+z-puanları her satırda yazarları daha iyi ya da aynı ölçüde ayırır. İki noktaya dikkat edin:
+
+- z-puanlarında daha uzun bilinen metinler bütün puanları düşürür. 5000 sözcüklük dört bilinen metin ve yalnızca beş sahte yazar metniyle gerçek yazarlar ortalama 0,11 puan aldı; bu, şans düzeyinin altındadır. Bu durumda düşük bir puan adayın aleyhine kanıt değildir. Sayfa, bilinen metinlerin ve sahte yazar metinlerinin medyan uzunluğunu gösterir: ikisini de aynı uzunlukta parçalara bölün.
+- Tek bir bilinen metinle ilgisiz metinler şans düzeyinin biraz üstünde puan aldı (Fransızca, Almanca ve İspanyolca romanlarda 0,20'ye karşı 0,28). Birden çok bilinen metinle bu düzeyin altında kaldılar.
+
 ### Berabere durumlar
 
-Berabere durumlar **sahte yazarlar lehine** bozulur (katı `>`). Q, K'ya ve bir sahte yazara eşit derecede yakınsa, yineleme kayıp olarak sayılır — adli açıdan tutucu seçim.
+Berabere durumlar, aşağıdaki iki uygulamada da **sahte yazarlar lehine** bozulur. Q, K'ya ve bir sahte yazara eşit derecede yakınsa, yineleme kayıp olarak sayılır — adli açıdan tutucu seçim. Aralarındaki fark yaklaşık `1e-12`'yi aşmayan değerler eşit sayılır; böylece sonucu yuvarlama belirlemez. Beraberlik, aynı metin hem adayın hem de bir sahte yazarın altında bulunduğunda ortaya çıkar.
 
 ### İki uygulama
 

@@ -264,9 +264,11 @@ daha hızlı ve boyut başına daha fazla sinyal taşır.
 *Beklenen sonuç:* seçilen n-gram kategorileriyle kısıtlanmış yoğun sayım matrisi.
 Varsayılan `categories=None` yedi kategorinin tümünü tutar, yani filtreleme yapmaz.
 
-Sapkota ve ark. 2015, konular arasında en iyi sonucu ek + noktalama n-gramlarının
-verdiğini bulmuştur; bu alt küme için `categories=("prefix", "suffix", "punct")` değerini
-açıkça verin. `categories` bir liste ya da demet olmalıdır.
+Sapkota ve ark. 2015'te ek + noktalama n-gramları, tüm n-gramlar kadar iyi ya da onlardan daha
+iyi sonuç verdi. Bunları tutmak için `categories=("prefix", "suffix", "punct")` değerini açıkça
+verin; makalenin tam ek grubu için `"space"` ekleyin. `categories` bir liste ya da demet
+olmalıdır. Kategori tanımları ve makaleden farklar:
+[Konudan bağımsız öznitelikler](../forensic/topic-invariance.md#sapkota-karakter-n-gram-kategorileri).
 
 #### distort_corpus
 `distort_corpus(corpus, mode="dv_ma")`

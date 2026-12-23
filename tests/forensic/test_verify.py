@@ -258,3 +258,18 @@ class TestNumberOfKnownDocuments:
         with pytest.warns(UserWarning, match=f"aggregate='{aggregate}' with 8 known documents"):
             values = gi.verify(questioned=q, known=known, impostors=impostors).values
         assert "chance" not in values
+
+
+@pytest.mark.parametrize("similarity", ["cosine", "minmax"])
+def test_exact_ties_are_not_won_through_rounding(similarity: str) -> None:
+    """The known text equals every impostor; rounding gave mean scores of about 0.4."""
+    names = [f"f{i}" for i in range(200)]
+    for seed in range(5):
+        rng = np.random.default_rng(seed)
+        same, q = rng.random(200), rng.random((1, 200))
+        result = GeneralImpostors(similarity=similarity, seed=seed).verify(  # type: ignore[arg-type]
+            questioned=_make_fm(q, ["Q"], names),
+            known=_make_fm(same[None], ["K"], names),
+            impostors=_make_fm(np.tile(same, (9, 1)), [f"I{i}" for i in range(9)], names),
+        )
+        assert result.values["score"] == 0.0

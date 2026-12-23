@@ -114,3 +114,19 @@ def test_unmasking_uses_the_250_most_frequent_features(kind: str) -> None:
     extractor = forensic._build_unmasking_extractor(kind)
     assert extractor.scale == "zscore"
     assert extractor.fit_transform(corpus).n_features == 250
+
+
+@pytest.mark.parametrize("kind", ["mfw", "char_ngram"])
+def test_impostors_features_are_z_scores_of_relative_frequencies(kind: str) -> None:
+    def corpus(name: str, *texts: str) -> Corpus:
+        return Corpus(documents=[Document(id=f"{name}{i}", text=t) for i, t in enumerate(texts)])
+
+    matrices = forensic._impostor_matrices(
+        forensic._build_extractor(kind),
+        corpus("q", "the cat sat on the mat"),
+        corpus("k", "a dog ran to the park " * 50),
+        corpus("i", "the bird flew over a house", "one fish swam in the sea"),
+    )
+    x = np.vstack([m.X for m in matrices])
+    np.testing.assert_allclose(x.mean(axis=0), 0.0, atol=1e-9)
+    np.testing.assert_allclose(x.std(axis=0), 1.0)

@@ -38,17 +38,34 @@ Seven categories:
 
 | Category | Description |
 |---|---|
-| `prefix` | word-start + char-internal (e.g., "the" in "there") |
-| `suffix` | char-internal + word-end (e.g., "ing" in "running") |
+| `prefix` | starts at a word start and ends inside the word (e.g., "the" in "there") |
+| `suffix` | starts inside a word and ends at its end (e.g., "ing" in "running") |
 | `whole_word` | exactly one word, boundaries at both ends |
 | `mid_word` | entirely internal to a single word |
-| `multi_word` | spans whitespace between two words |
+| `multi_word` | has whitespace between other characters (e.g., "e c" in "the cat") |
 | `punct` | contains any punctuation character |
-| `space` | contains whitespace but not enough for multi_word |
+| `space` | whitespace only at its start or end |
 
-Sapkota et al. (2015) found that **affix (prefix + suffix) + punct** n-grams work best
-in their cross-topic attribution experiments. This subset is not the default: you must
-request it, as below.
+A word starts and ends at whitespace, at punctuation, or at the edge of the document. "ing" is
+therefore a `suffix` in "running,", and "the" a `prefix` in "(there". An apostrophe or hyphen
+between two letters belongs to the word: "don" in "don't" is a `prefix`, and "fas" in
+"old-fashioned" is `mid_word`. The same rule applies to French elisions: "hom" in "l'homme" is
+`mid_word`. Next to a digit, both are boundaries. Any whitespace counts, so a line break, tab
+or no-break space between two words gives `multi_word` just as a space does.
+
+The definitions follow Sapkota et al. (2015), with these differences:
+
+- The paper has ten categories. bitig puts its space-prefix and space-suffix n-grams (a space at
+  the start or end) in `space`, and its beg-punct, mid-punct and end-punct n-grams in `punct`.
+- The paper's example splits "old-fashioned" at the hyphen: "old" is a whole word and "fas" a
+  prefix. In bitig they are `prefix` and `mid_word`.
+- The paper used only 3-grams that occur at least five times in the training documents; bitig
+  keeps all of them.
+
+In the paper, **affix + punct** n-grams did as well as or better than all n-grams, within and
+across topics. Its affix group also contains space-prefix and space-suffix, so the full set is
+`("prefix", "suffix", "space", "punct")`. The example below leaves `space` out. Neither set is
+the default: you must request it.
 
 ```python
 from bitig.forensic import CategorizedCharNgramExtractor
