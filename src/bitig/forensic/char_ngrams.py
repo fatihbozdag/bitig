@@ -74,7 +74,9 @@ def _is_boundary(neighbour: str, beyond: str, edge: str) -> bool:
     """
     if not neighbour or neighbour.isspace():
         return True
-    if neighbour in _WORD_JOINERS and edge.isalpha() and beyond.isalpha():
+    # In decomposed text an accented letter ends with a combining mark (category M).
+    beyond_letter = beyond.isalpha() or unicodedata.category(beyond or " ")[0] == "M"
+    if neighbour in _WORD_JOINERS and edge.isalpha() and beyond_letter:
         return False
     # Combining marks and soft hyphens match _PUNCT_RE too, but do not end a word.
     return bool(_PUNCT_RE.match(neighbour)) and unicodedata.category(neighbour)[0] in "PS"

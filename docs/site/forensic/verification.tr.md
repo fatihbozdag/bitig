@@ -38,7 +38,7 @@ Dört sınır kalır:
 - Bilinen belge sayısı arttıkça puanlar uç değerlerden uzaklaşır, çünkü her puan bu belgelerin ortalamasını yansıtır. Yukarıdaki z-puanı ayarında 0,6 ve üzerinde puan alan gerçek yazarların oranı bir bilinen belgeyle %37 iken sekiz belgeyle %9'a düştü; oysa puan iki grubu daha iyi ayırdı (AUC 0,76 ve 0,89). Farklı sayıda bilinen belge için tek bir sabit eşik kullanmayın: kalibrasyonu, vakadakiyle aynı sayıda bilinen belge içeren denemelerle ve aynı ayarlarla yapın.
 - z-puanlı öznitelikler ve `cosine` ile bilinen belgeler, z-puanlarının başlangıç noktasını adaya doğru çeker. Başka yazarların metinleri bu durumda şans düzeyinin biraz altında puan alır: yukarıdaki z-puanı ayarında bir, iki, dört ve sekiz bilinen belgeyle 0,20, 0,18, 0,16 ve 0,13.
 - Şans düzeyi, sahte yazarların Q'ya aday kadar benzediğini varsayar. Sahte yazar olarak yalnızca Jay'in beş Federalist makalesi ve tek bir bilinen makale kullanıldığında, Hamilton ile Madison'dan yanlış olanın yazdığı Q makaleleri, 0,25'lik şans düzeyine karşı ortalama 0,83–0,89 puan aldı. Aynı yazardan birkaç sahte yazar belgesi de puanı yükseltir: yalnızca dört yazardan 16 parça (Fransızca, Almanca ve İspanyolca romanlar) ve tek bir bilinen belgeyle, başka yazarların metinleri 0,20'lik şans düzeyine karşı 0,23–0,28 puan aldı. Aynı türde yazan çok sayıda sahte yazar kullanın.
-- Şans düzeyi, bilinen belgelerle sahte yazar belgelerinin yaklaşık aynı uzunlukta olduğunu da varsayar. Uzun bir metnin frekansları daha az gürültülüdür; bu yüzden göreli frekanslarda daha uzun bilinen belgeler, Q'yu kim yazmış olursa olsun puanı yükseltir, daha kısa olanlar düşürür. z-puanları üzerinde kosinüs de etkilenir, ama her zaman aynı yönde değil: karakter 3-gramlarıyla daha uzun bilinen belgeler puanı düşürür, gerçek yazarınkini de. Bilinen metinleri ve sahte yazar metinlerini aynı uzunlukta parçalara bölün. Q'nun uzunluğu, benzetimde ve romanlarda ilgisiz metinlerin ortalama puanını kaydırmadı (500 ve 5000 sözcük, diğerleri 1500).
+- Şans düzeyi, bilinen belgelerle sahte yazar belgelerinin yaklaşık aynı uzunlukta olduğunu da varsayar. Uzun bir metnin frekansları daha az gürültülüdür; bu yüzden göreli frekanslarda daha uzun bilinen belgeler, Q'yu kim yazmış olursa olsun puanı yükseltir, daha kısa olanlar düşürür. z-puanları üzerinde kosinüs de etkilenir ve yön özniteliklere bağlıdır: tüm karakter 3-gramlarıyla daha uzun bilinen belgeler puanı düşürür, gerçek yazarınkini de. Yalnızca en sık 2000 ya da 500 3-gram ve tek bir bilinen belgeyle ise puanı yükseltir ([tablo](#guideki-forensic-sayfasnda)). Bilinen metinleri ve sahte yazar metinlerini aynı uzunlukta parçalara bölün. Q'nun uzunluğu, benzetimde ve romanlarda ilgisiz metinlerin ortalama puanını kaydırmadı (500 ve 5000 sözcük, diğerleri 1500).
 
 Bilinen belgenin uzunluğu sahte yazar belgelerinin ve Q'nun uzunluğundan (her biri 1500 sözcük) farklı olduğunda, başka bir yazarın metinlerinin ortalama puanı (bir bilinen belge, 16 sahte yazar belgesi, en sık 500 sözcük, şans düzeyi 0,20). Benzetimde yazar farkı yoktur (hücre başına 150 deneme); romanlar yukarıdaki İngilizce romanlardır (200 deneme):
 
@@ -51,7 +51,7 @@ Bilinen belgenin uzunluğu sahte yazar belgelerinin ve Q'nun uzunluğundan (her 
 | 5000 sözcük | benzetim | 0,30 | 0,79 | 0,90 |
 | | romanlar | 0,19 | 0,37 | 0,42 |
 
-Aynı romanlarda karakter 3-gramlarıyla (80 deneme), 1500 yerine 5000 sözcüklük bir bilinen belge bu ortalamaları sırasıyla 0,26'dan 0,12'ye, 0,22'den 0,64'e ve 0,22'den 0,77'ye götürdü. Ham sayımlar üzerinde kosinüs, göreli frekanslar üzerinde kosinüsle aynı puanları verir.
+Aynı romanlarda tüm karakter 3-gramlarıyla (80 deneme), 1500 yerine 5000 sözcüklük bir bilinen belge bu ortalamaları sırasıyla 0,26'dan 0,12'ye, 0,22'den 0,64'e ve 0,22'den 0,77'ye götürdü. Ham sayımlar üzerinde kosinüs, göreli frekanslar üzerinde kosinüsle aynı puanları verir.
 
 ```python
 from bitig.features import MFWExtractor
@@ -106,8 +106,21 @@ Tablo, karakter 3-gramlarının ham sayımlarını ve z-puanlarını, sayfanın 
 
 z-puanları her satırda yazarları daha iyi ya da aynı ölçüde ayırır. İki noktaya dikkat edin:
 
-- z-puanlarında daha uzun bilinen metinler bütün puanları düşürür. 5000 sözcüklük dört bilinen metin ve yalnızca beş sahte yazar metniyle gerçek yazarlar ortalama 0,11 puan aldı; bu, şans düzeyinin altındadır. Bu durumda düşük bir puan adayın aleyhine kanıt değildir. Sayfa, bilinen metinlerin ve sahte yazar metinlerinin medyan uzunluğunu gösterir: ikisini de aynı uzunlukta parçalara bölün.
+- z-puanlı tüm karakter 3-gramlarıyla daha uzun bilinen metinler bütün puanları düşürür. 5000 sözcüklük dört bilinen metin ve yalnızca beş sahte yazar metniyle gerçek yazarlar ortalama 0,11 puan aldı; bu, şans düzeyinin altındadır. Bu durumda düşük bir puan adayın aleyhine kanıt değildir. Sayfa, bilinen metinlerin ve sahte yazar metinlerinin medyan uzunluğunu gösterir: ikisini de aynı uzunlukta parçalara bölün.
 - Tek bir bilinen metinle ilgisiz metinler şans düzeyinin biraz üstünde puan aldı (Fransızca, Almanca ve İspanyolca romanlarda 0,20'ye karşı 0,28). Birden çok bilinen metinle bu düzeyin altında kaldılar.
+
+Daha uzun bilinen metinlerin etkisi özniteliklere bağlıdır. Aşağıdaki tablo, bilinen metinler 1500 yerine 5000 sözcük olduğunda ortalama puanların nasıl değiştiğini gösterir (her türden 150 deneme, z-puanları). Her hücre başka bir yazarın metinlerini / adayın metinlerini verir. Sayfa, en sık 2000 3-gramı seçenek olarak sunmaz; API'de bunlar `CharNgramExtractor(n=3, scale="zscore", max_features=2000)` ile elde edilir. En sık 500 3-gram da benzer davranır.
+
+| Romanlar | Bilinen metin | Sahte yazar metni | Tüm 3-gramlar | En sık 2000 3-gram | En sık 500 sözcük |
+|---|---|---|---|---|---|
+| İngilizce | 1 | 16 | 0,23 → 0,14 / 0,56 → 0,46 | 0,22 → 0,30 / 0,55 → 0,71 | 0,22 → 0,23 / 0,48 → 0,58 |
+| İngilizce | 1 | 5 | 0,29 → 0,06 / 0,60 → 0,31 | 0,29 → 0,43 / 0,59 → 0,79 | 0,28 → 0,28 / 0,55 → 0,62 |
+| İngilizce | 4 | 16 | 0,16 → 0,05 / 0,49 → 0,34 | 0,15 → 0,15 / 0,48 → 0,60 | 0,15 → 0,12 / 0,42 → 0,49 |
+| İngilizce | 4 | 5 | 0,17 → 0,02 / 0,41 → 0,11 | 0,14 → 0,15 / 0,37 → 0,42 | 0,15 → 0,10 / 0,34 → 0,30 |
+| Fransızca, Almanca, İspanyolca | 1 | 16 | 0,28 → 0,20 / 0,75 → 0,67 | 0,29 → 0,41 / 0,74 → 0,86 | 0,26 → 0,30 / 0,65 → 0,74 |
+| Fransızca, Almanca, İspanyolca | 4 | 16 | 0,19 → 0,09 / 0,65 → 0,48 | 0,19 → 0,23 / 0,64 → 0,75 | 0,20 → 0,17 / 0,55 → 0,60 |
+
+En sık 500 sözcükle, daha uzun bilinen metinler başka yazarların metinlerinin puanlarını en çok 0,05 değiştirdi. Tek bir bilinen metin ve yalnızca en sık 3-gramlarla bu puanlar şans düzeyinin belirgin biçimde üstüne çıktı: bu durumda yüksek bir puan adayın lehine kanıt değildir.
 
 ### Berabere durumlar
 

@@ -73,8 +73,10 @@ Four limits remain:
 - Chance also assumes that the known and the impostor documents are about equally long. A longer
   text gives less noisy frequencies, so on relative frequencies longer known documents push
   the score up whoever wrote Q, and shorter ones push it down. Cosine on z-scores is also
-  affected, but not always in that direction: with character 3-grams, longer known documents
-  push the score down, also for the true author. Cut the known and impostor texts into excerpts of the same
+  affected, and the direction depends on the features: with all character 3-grams, longer known
+  documents push the score down, also for the true author. With only the 2000 or the 500 most
+  frequent 3-grams and one known document, they push it up
+  ([table](#on-the-gui-forensic-page)). Cut the known and impostor texts into excerpts of the same
   length. The length of Q did not shift the mean score of unrelated texts in the simulation or
   the novels (500 and 5000 words, others 1500).
 
@@ -92,7 +94,7 @@ novels are the English ones above (200 trials):
 | 5000 words | simulation | 0.30 | 0.79 | 0.90 |
 | | novels | 0.19 | 0.37 | 0.42 |
 
-With character 3-grams on the same novels (80 trials), a known document of 5000 instead of 1500
+With all character 3-grams on the same novels (80 trials), a known document of 5000 instead of 1500
 words changed these means from 0.26 to 0.12, from 0.22 to 0.64 and from 0.22 to 0.77. Cosine on
 raw counts gives the same scores as cosine on relative frequencies.
 
@@ -156,12 +158,31 @@ Spanish novels: 200 trials, 16 impostor texts by four authors.
 
 z-scores separate the authors better or equally well in every row. Two points need care:
 
-- With the z-scores, longer known texts lower every score. With four known texts of 5000 words and only five
-  impostor texts, true authors scored 0.11 on average, below chance. A low score is then no
-  evidence against the candidate. The page shows the median lengths of the known and impostor
-  texts: cut both into excerpts of the same length.
+- With all character 3-grams as z-scores, longer known texts lower every score. With four known
+  texts of 5000 words and only five impostor texts, true authors scored 0.11 on average, below
+  chance. A low score is then no evidence against the candidate. The page shows the median lengths
+  of the known and impostor texts: cut both into excerpts of the same length.
 - With one known text, unrelated texts scored slightly above chance (0.28 against 0.20 for the
   French, German and Spanish novels). With several known texts they scored below it.
+
+The effect of longer known texts depends on the features. The next table shows how the mean scores
+change when the known texts have 5000 instead of 1500 words (150 trials of each kind, z-scores).
+Each cell gives texts by another author / texts by the candidate. The page does not offer the 2000
+most frequent 3-grams; in the API they are `CharNgramExtractor(n=3, scale="zscore",
+max_features=2000)`. The 500 most frequent 3-grams behave like them.
+
+| Novels | Known texts | Impostor texts | All 3-grams | 2000 most frequent 3-grams | 500 most frequent words |
+|---|---|---|---|---|---|
+| English | 1 | 16 | 0.23 → 0.14 / 0.56 → 0.46 | 0.22 → 0.30 / 0.55 → 0.71 | 0.22 → 0.23 / 0.48 → 0.58 |
+| English | 1 | 5 | 0.29 → 0.06 / 0.60 → 0.31 | 0.29 → 0.43 / 0.59 → 0.79 | 0.28 → 0.28 / 0.55 → 0.62 |
+| English | 4 | 16 | 0.16 → 0.05 / 0.49 → 0.34 | 0.15 → 0.15 / 0.48 → 0.60 | 0.15 → 0.12 / 0.42 → 0.49 |
+| English | 4 | 5 | 0.17 → 0.02 / 0.41 → 0.11 | 0.14 → 0.15 / 0.37 → 0.42 | 0.15 → 0.10 / 0.34 → 0.30 |
+| French, German, Spanish | 1 | 16 | 0.28 → 0.20 / 0.75 → 0.67 | 0.29 → 0.41 / 0.74 → 0.86 | 0.26 → 0.30 / 0.65 → 0.74 |
+| French, German, Spanish | 4 | 16 | 0.19 → 0.09 / 0.65 → 0.48 | 0.19 → 0.23 / 0.64 → 0.75 | 0.20 → 0.17 / 0.55 → 0.60 |
+
+With the 500 most frequent words, longer known texts changed the scores of other authors' texts by
+at most 0.05. With one known text and only the most frequent 3-grams, those scores rose clearly
+above chance: a high score is then no evidence for the candidate.
 
 ### Ties
 

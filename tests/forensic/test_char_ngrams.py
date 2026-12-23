@@ -91,6 +91,7 @@ def _categories(text: str, ngram: str) -> list[str]:
         ("an old-fashioned one.", "fas", ["mid_word"]),
         ("an old-fashioned one.", "one", ["mid_word", "whole_word"]),
         ("see\nit see it", "e\ni", ["multi_word"]),
+        ("Halic\u0327'te, Cafe\u0301-tek", "te", ["mid_word", "suffix"]),  # decomposed accents
     ],
 )
 def test_categories_of_the_occurrences_in_a_text(
