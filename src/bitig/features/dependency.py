@@ -17,8 +17,9 @@ from bitig.preprocess.pipeline import SpacyPipeline, extractor_pipeline
 class DependencyBigramExtractor(BaseFeatureExtractor):
     """Counts of (head lemma, relation, child lemma) triples.
 
-    The model and backend follow the corpus language (``bitig.languages``; Turkish is parsed
-    by Stanza). ``language`` overrides the corpus language, ``spacy_model`` the model.
+    A sentence root has no head and yields no triple. The model and backend follow the corpus
+    language (``bitig.languages``; Turkish is parsed by Stanza). ``language`` overrides the
+    corpus language, ``spacy_model`` the model.
     """
 
     feature_type = "dependency_bigram"
@@ -61,7 +62,7 @@ class DependencyBigramExtractor(BaseFeatureExtractor):
     def _triples(self, spacy_doc: object) -> list[str]:
         out = []
         for tok in spacy_doc:  # type: ignore[attr-defined]
-            if tok.is_space or tok.head is tok:  # skip whitespace tokens and root-self-loops
+            if tok.is_space or tok.head.i == tok.i:  # skip whitespace and root self-loops
                 continue
             head_lemma = fold_lower(tok.head.lemma_) if self.lowercase else tok.head.lemma_
             child_lemma = fold_lower(tok.lemma_) if self.lowercase else tok.lemma_

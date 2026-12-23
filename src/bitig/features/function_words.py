@@ -19,6 +19,13 @@ Scale = Literal["none", "zscore", "l1", "l2"]
 # contain contractions (en) and elided forms ending in an apostrophe (fr: l', qu').
 _RSQUO = "\u2019"  # typographic apostrophe, normalised to "'"
 _WORD_RE = re.compile(r"[^\W\d_]+(?:'[^\W\d_]+)*'?", flags=re.UNICODE)
+# A single-quoted passage whose closing mark follows a word directly. It needs an opening mark
+# and, within the paragraph, no other loose apostrophe or double quote in between, so that
+# clipped words such as an' (and) are mostly left alone.
+_QUOTED_RE = re.compile(
+    rf"(?<!\w)['\u2018](\w(?:(?!\n\s*\n)[^'\u2018{_RSQUO}\"\u201c\u201d]|(?<=\w)['{_RSQUO}](?=\w))*)"
+    rf"(?<=\w)['{_RSQUO}](?!\w)"
+)
 
 
 def _tokens(text: str, index: dict[str, int]) -> list[str]:
@@ -28,7 +35,7 @@ def _tokens(text: str, index: dict[str, int]) -> list[str]:
     listed function word, plus ``homme``; ``don't`` stays one token.
     """
     out: list[str] = []
-    for raw in _WORD_RE.findall(fold_lower(text).replace(_RSQUO, "'")):
+    for raw in _WORD_RE.findall(_QUOTED_RE.sub(r" \1 ", fold_lower(text)).replace(_RSQUO, "'")):
         if raw in index or "'" not in raw:
             out.append(raw)
             continue

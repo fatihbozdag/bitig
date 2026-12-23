@@ -111,7 +111,8 @@ değeri hata verir.
 ürettiği (head-lemma, bağımlılık-ilişkisi, child-lemma) üçlüleri — istediğinizde.
 *Şu durumda kullanmayın:* ayrıştırıcı bir darboğazsa; bağımlılık çözümlemesi spaCy
 ardışık düzeninin en yavaş adımıdır ve POS n-gramlarıyla ikame edilebilir.
-*Beklenen sonuç:* `head|dep|child` lemma üçlüleri üzerinde yoğun sayım matrisi.
+*Beklenen sonuç:* `head|dep|child` lemma üçlüleri üzerinde yoğun sayım matrisi. Cümlenin kökü
+(root) başka bir sözcüğe bağlı olmadığından üçlü üretmez.
 
 #### FunctionWordExtractor
 `FunctionWordExtractor(wordlist=None, language=None, scale="none")`
@@ -123,7 +124,10 @@ karıştırıyorsa — dile özgü sözcük listesi uygulanmaz.
 *Beklenen sonuç:* varsayılan olarak ham sayımlardan oluşan `(n_docs, |wordlist|)` matris;
 `scale="zscore"` göreli frekansları (`sayım / belgedeki toplam sözcük sayısı`) z-puanlar,
 `"l1"` / `"l2"` satırları normalize eder. `wordlist` verilmezse sözcük listesi `language`
-(ya da derlem dili) için paketlenmiş listeden gelir (bkz. [Languages](languages.md)).
+(ya da derlem dili) için paketlenmiş listeden gelir (bkz. [Languages](languages.md)). Kapanan tek
+tırnaktan hemen önceki sözcük (`'I know what it is'`) sayılır. `an'` (*and*) gibi kısaltılmış
+sözcükler `an` olarak sayılmaz; ancak önlerindeki başka bir kesme işareti (`'em … an'`) açılış
+tırnağına benziyorsa sayılabilir.
 
 #### PunctuationExtractor
 `PunctuationExtractor()`

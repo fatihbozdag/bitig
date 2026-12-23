@@ -11,6 +11,7 @@ the same approach as the Spanish and Turkish modules. They are approximations;
 from __future__ import annotations
 
 import re
+import unicodedata
 
 _DE_VOWELS = "aeiouäöüy"
 # One nucleus each; longest first.
@@ -19,7 +20,7 @@ _DE_NUCLEI = ("äu", "ei", "ai", "au", "eu", "ie", "ay", "ey", "aa", "ee", "oo")
 _FR_VOWELS = "aeiouyàâäéèêëîïôöùûüœæ"
 _FR_NUCLEI = (
     "oeu", "œu", "eau", "ieu",
-    "au", "ai", "ei", "ou", "oi", "eu", "œ", "ui", "ie", "io", "oû", "où",
+    "au", "ai", "ei", "ou", "oi", "eu", "œ", "ui", "ie", "io", "oû", "où", "aî", "oî",
 )  # fmt: skip
 
 
@@ -42,27 +43,35 @@ def _count_nuclei(word: str, vowels: str, nuclei: tuple[str, ...]) -> int:
 
 
 def count_syllables_de(word: str) -> int:
-    """German syllables: vowel nuclei, diphthongs and doubled vowels counting once."""
-    w = word.lower()
+    """German syllables: vowel nuclei, diphthongs and doubled vowels counting once.
+
+    The *u* of *qu* spells a consonant.
+    """
+    w = unicodedata.normalize("NFC", word).lower().replace("qu", "q")
     return _count_nuclei(w, _DE_VOWELS, _DE_NUCLEI) if w else 0
 
 
 _RSQUO = chr(0x2019)  # typographic apostrophe
 _FR_QU = re.compile(r"qu")
 _FR_GU = re.compile(r"gu(?=[eéèêiîy])")
+# The i of iè/ié is a glide (pièce, moitié) except after consonant + r/l (prière, oublié).
+_FR_GLIDE_I = re.compile(r"(?<![bcdfgptv][rl])i(?=[éè])")
 
 
 def count_syllables_fr(word: str) -> int:
     """French spoken syllables: vowel nuclei, with silent final -e / -es dropped.
 
     The *u* of *qu*, and of *gu* before e/i, spells a consonant. A final *e* or
-    *es* is mute unless it is the word's only vowel (le, les). Known limits: verb
-    endings in *-ent* (parlent) are counted, *ie* + vowel splits (client) are not.
+    *es* is mute unless it is the word's only vowel (le, les). *iè* and *ié* are one
+    syllable (pièce, moitié), but two after consonant + r/l (prière, oublié). Known
+    limits: verb endings in *-ent* (parlent) are counted; *ie* and *io* in two syllables
+    (client, ouvrier, naîtrions), *-ille* after *eu*, *ou* or *ie* (feuille, vieille),
+    *y* between vowels (voyage), *yeux* and *août* are counted wrongly.
     """
-    w = word.lower().replace(_RSQUO, "'")
+    w = unicodedata.normalize("NFC", word).lower().replace(_RSQUO, "'")
     if not w:
         return 0
-    w = _FR_GU.sub("g", _FR_QU.sub("q", w))
+    w = _FR_GLIDE_I.sub("", _FR_GU.sub("g", _FR_QU.sub("q", w)))
     for ending in ("es", "e"):
         if w.endswith(ending):
             stem = w[: -len(ending)]

@@ -86,7 +86,12 @@ Ağaç bankası klasöründe `.conllu` dosyası ya da kapalı sınıf belirteci 
 - **Fransızca (fr):** Kandel-Moles (1958), LIX (Björnsson, 1968)
 
 Almanca ve Fransızca heceler, *Abend* ya da *école* gibi sözcükleri eksik sayan heceleme
-noktalarına göre değil, ünlü çekirdeklerine göre sayılır (`bitig.languages._syllables`).
+noktalarına göre değil, ünlü çekirdeklerine göre sayılır (`bitig.languages._syllables`). *qu*
+içindeki *u* okunmaz. Fransızcada söylenen heceler sayılır: sondaki *-e* okunmaz; *iè* ve *ié* tek
+hecedir (*pièce*; *société* üç hecelidir), ancak ünsüz + *r* ya da *l* ardından iki hecedir
+(*prière*, *oublié*). Şu Fransızca yazımlar bir hece hatayla sayılır: iki heceli *ie* ve *io*
+(*client*, *ouvrier*, *naîtrions*), *-ent* eylem ekleri, *eu*, *ou* ya da *ie* ardından *-ille*
+(*feuille*, *vieille*), ünlüler arasındaki *y* (*voyage*), *yeux* ve *août*.
 İngilizce indeksler `textstat` kütüphanesinden gelir ve bitig'in kendiliğinden hiçbir zaman
 indirmediği NLTK cmudict sözlüğünü gerektirir (`python -m nltk.downloader cmudict`).
 
@@ -98,6 +103,11 @@ yerine üç hece sayılır. Türkçede *â*, *î* ve *û* dahil her ünlü bir h
 Bezirci-Yılmaz, 3, 4, 5 ve 6 ya da daha çok heceli sözcüklerin **cümle başına** ortalama sayısını
 kullanır. Yazarları puanı okul sınıfı olarak yorumlar: yüksek puan daha zor metin demektir;
 makaledeki ortalama metnin puanı yaklaşık 9'dur.
+
+Cümle, `.`, `!`, `?` ya da `…` işaretleri arasında kalan ve en az bir sözcük içeren bölümdür; tek
+başına kalan bir kapanış tırnağı ya da sayı cümle sayılmaz. İngilizce cümleleri `textstat` sayar ve
+bir ya da iki sözcüklük cümleleri de dışarıda bırakır. Puanlar, aksanlı harflerin birleşik (NFC) ya
+da ayrışık (NFD) saklanmasına göre değişmez.
 
 Bir çalışma `type: readability` bildirdiğinde, çıkarıcı `indices` bağımsız değişkeni başka
 indeksler belirtmedikçe dilin varsayılan indekslerini (`LanguageSpec.readability_indices`)

@@ -115,7 +115,12 @@ Each non-English language ships at least two native readability indices, impleme
 - **French (fr):** Kandel-Moles (1958), LIX (Björnsson, 1968)
 
 German and French syllables are counted as vowel nuclei (`bitig.languages._syllables`), not
-as hyphenation points, which undercount words such as *Abend* or *école*. English indices
+as hyphenation points, which undercount words such as *Abend* or *école*. The *u* of *qu* is
+silent. French counts are spoken syllables: a final *-e* is mute, and *iè* and *ié* are one syllable
+(*pièce*, *société* has three) except after a consonant + *r* or *l* (*prière*, *oublié*). These
+French spellings are miscounted by one: *ie* and *io* in two syllables (*client*, *ouvrier*,
+*naîtrions*), verb endings in *-ent*, *-ille* after *eu*, *ou* or *ie* (*feuille*, *vieille*), *y*
+between vowels (*voyage*), *yeux* and *août*. English indices
 come from `textstat` and need NLTK's cmudict, which bitig never downloads on its own
 (`python -m nltk.downloader cmudict`).
 
@@ -127,6 +132,11 @@ Turkish counts one syllable per vowel, including *â*, *î* and *û* (*hâlâ* h
 Bezirci-Yılmaz uses the average number of words with 3, 4, 5 and 6 or more syllables **per
 sentence**. The authors read it as a school grade: higher means harder, and the average text in
 their paper scores about 9.
+
+A sentence is a stretch between `.`, `!`, `?` or `…` that contains a word, so a closing quotation
+mark or a number on its own does not count. English sentences are counted by `textstat`, which also
+leaves out sentences of one or two words. Scores do not depend on whether accents are stored
+composed (NFC) or decomposed (NFD).
 
 When a study declares `type: readability`, the extractor uses the language's default indices
 (`LanguageSpec.readability_indices`) unless its `indices` argument names others. For English

@@ -6,6 +6,7 @@ bitig.languages.readability_<code>, registered in _INDEX_REGISTRY below.
 
 from __future__ import annotations
 
+import unicodedata
 from collections.abc import Callable
 
 import numpy as np
@@ -106,6 +107,7 @@ class ReadabilityExtractor(BaseFeatureExtractor):
     def _transform(self, corpus: Corpus) -> tuple[np.ndarray, list[str]]:
         X = np.zeros((len(corpus), len(self._resolved_indices)), dtype=float)  # noqa: N806
         for row, doc in enumerate(corpus.documents):
+            text = unicodedata.normalize("NFC", doc.text)  # textstat strips combining marks
             for col, fn in enumerate(self._fns):
-                X[row, col] = float(fn(doc.text))
+                X[row, col] = float(fn(text))
         return X, list(self._resolved_indices)
