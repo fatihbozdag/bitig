@@ -13,15 +13,22 @@ The sections after it list further result changes, marked **[results]**.
 
 | If you used | Re-run |
 |---|---|
+| Any texts with decomposed accents (NFD, common in files from Macs or PDF tools) | yes |
 | Function words or text distortion on Turkish, German, Spanish or French texts | yes |
+| Text distortion on texts with typographic apostrophes (`’`), in any language | yes |
+| Function words on texts with single-quoted passages | yes |
 | The Turkish example corpus (`examples/turkish_seyfettin`) | yes |
-| Readability on Spanish texts; Bezirci-Yılmaz on Turkish texts; Ateşman if the texts contain â, î, û | yes |
+| Readability on Turkish, German, Spanish or French texts | yes |
 | POS, dependency or sentence-length extractors on non-English texts without `spacy_model=` | yes |
+| `DependencyBigramExtractor` in any language | yes, and refit models |
+| `CategorizedCharNgramExtractor` or `classify_ngram` | yes, and refit models |
+| Character n-grams, POS or dependency features on files of which some start with a byte-order mark | yes |
 | Distortion on the GUI Forensic page with a language other than English | yes; the old results are not valid |
 | Unmasking, in Python or on the GUI Forensic page | yes, and set cut-offs again |
 | General Impostors (`kind: verify`, Cases) with unequal numbers of documents per author | yes |
 | General Impostors on the GUI Forensic page or with `bitig.forensic.GeneralImpostors`, with two or more known documents | yes |
-| The same, with known and impostor texts of different lengths | yes, on excerpts of equal length |
+| General Impostors on the GUI Forensic page with character 3-grams (the default) | yes |
+| General Impostors in either place, with known and impostor texts of different lengths | yes, on excerpts of equal length |
 | Likelihood ratios from `CalibratedScorer` with Platt scaling (the default) | yes, refit first |
 | A consensus tree or figure with `subsample` below 1 (the default) or `support_threshold` below 0.5, or any consensus figure | yes |
 | An existing Case or `study.yaml` with most frequent words | no; see *Upper and lower case* |
@@ -50,15 +57,14 @@ The sections after it list further result changes, marked **[results]**.
   per sentence, as the 2010 paper defines it. It used shares of all words, so scores were far too low
   (by a factor of about 2.7 on the 28 stories of the Turkish example). Recompute reported scores and
   thresholds.
-- **[results]** Turkish syllable counts include â, î and û: `hâlâ` has 2 syllables, not 0. Ateşman
-  scores of texts without these letters do not change.
+- **[results]** Turkish syllable counts include â, î and û: `hâlâ` has 2 syllables, not 0.
 - **[results]** The Spanish syllable counter counts the word `y`, separates hiatus (`día`, `país`,
   `leer`, `poeta`) and treats the u of `que, qui, gue, gui` as silent. Fernández-Huerta and
   Szigriszt-Pazos scores fall by about 5 points.
 - **[results]** `PosNgramExtractor`, `DependencyBigramExtractor` and `SentenceLengthExtractor` (Python
   only) take the model from the corpus language, and Turkish is parsed by Stanza. They applied the
   English model to every language. You may need to install the model for your language. English
-  values do not change, but the provenance hashes of these extractors do.
+  values do not change because of this, but the provenance hashes of these extractors do.
 - The same three extractors accept `language=`. `spacy_model=` still names the model and is loaded
   by spaCy. A language bitig does not know needs `spacy_model=`; it was tagged as English.
   **[breaking]**
@@ -69,6 +75,56 @@ The sections after it list further result changes, marked **[results]**.
   `FunctionWordExtractor` and other language-dependent extractors no longer use English silently. Two
   corpora of different languages raise `ValueError`. Plain strings, most-frequent-word and character
   n-gram features do not change. **[breaking]**
+
+**Text encoding, function words and readability**
+
+- **[results]** Texts with decomposed accents (NFD) give the same features as composed text (NFC) in
+  every extractor, Zeta, General Impostors, Rolling Delta, consensus trees and text distortion. Words
+  were split at each accent (`été` became `e`, `te`): 8 to 10% extra tokens in French, German and
+  Spanish texts. With half of 18 French texts decomposed, nearest-neighbour author matches with 300
+  most frequent words fell from 12 to 8.5 on average. Readability and syllable counts are the same for
+  both forms too; Ateşman was about 21 points too high on decomposed text and Kandel-Moles about 9.
+  Corpus hashes do not change. New: `Corpus.to_nfc()`.
+- **[results]** A byte-order mark at the start of a text file is no longer a character of the text
+  (`load_corpus`, Cases, the questioned text on the GUI Forensic page). It appeared in character
+  n-grams and stuck to the first word read by the parser. Corpus hashes of corpora with such files
+  change. Distances with character trigrams moved by at most 0.2% in a test on 18 French texts.
+- Existing Cases, signed ones and forks included, still open and verify. A new run or fork of a Case
+  with decomposed or byte-order-marked evidence can give other results than the signed run.
+- **[results]** Text distortion recognises the typographic apostrophe like the straight one, so
+  `don’t` stays in clear; it became `***’*`. The output keeps the apostrophe of the text.
+- **[results]** Text distortion keeps French elided function words (`l'`, `d'`, `qu'`, `jusqu'` and
+  others) and treats the word after them separately: `l'homme qu'il a vu` becomes
+  `l'***** qu'il a **`. On 18 French texts the share of letters left in clear rises from 27.6% to
+  31.3%.
+- **[results]** `function_word` features count a word directly before a closing single quotation mark
+  (`'I know what it is'`). Quotations that contain a double quotation mark, another loose apostrophe or
+  a paragraph break are not recognised, and English `an'` (and) and `a'` (have) are not counted as
+  articles. The effect is small: none on the Federalist, French, Spanish or Turkish texts tried, 14
+  more matches in five English novels, 24 in 20 German texts.
+- **[results]** German, Spanish, French and Turkish readability no longer count a fragment without a
+  word, such as a closing quotation mark, as a sentence. Long texts change little (Ateşman by 0.15 on
+  average on the Turkish example stories), short texts that end in a quotation more (mean
+  Flesch-Amstad of 384 quoted German sentences: 82.0 before, 78.4 now).
+- **[results]** French syllables: `aî` and `oî` are one syllable (`maître`, `boîte`), and so are `iè`
+  and `ié` (`première`, `moitié`) except after a consonant + r or l (`prière`, `oublié`). Kandel-Moles
+  scores rise by about 0.5 points (at most 1.1 on 90 excerpts of 1,000 words). Against Lexique 3.83,
+  96.9% of running words are counted correctly (96.1% before).
+- **[results]** German syllables: the u of `qu` is silent (`Quelle` has two). Flesch-Amstad changes by
+  0.04 points on average, at most 0.35.
+- **[results]** `DependencyBigramExtractor` (Python only) no longer returns `lemma|ROOT|lemma` columns,
+  one per sentence root. Refit models that use it; saved column lists no longer match. **[breaking]**
+- **[results]** `CategorizedCharNgramExtractor` and `classify_ngram` treat punctuation next to an n-gram
+  as a word boundary: "ing" in "running," is a `suffix` (before: `mid_word`), and "the" in "the," a
+  `whole_word`. An apostrophe or hyphen between two letters stays inside the word. N-grams that span a
+  line break, tab or no-break space are `multi_word` (before: `space`), but remain different features
+  from those with a space. On the Federalist papers the share of `suffix` 3-grams rises from 7.8% to
+  9.5%.
+- The documentation lists where the n-gram categories differ from Sapkota et al. (2015), and has new
+  notes on gaps in the English function-word list, text length in Zeta, questioned texts in the
+  vocabulary of `bitig run` and Cases, the language of Cases, and typographic punctuation. Cases run as
+  English unless `preprocess.language` is set by hand: set it and re-run a non-English `bayesian` case,
+  or a custom case with function words or readability.
 
 **Verification and likelihood ratios**
 
@@ -101,7 +157,7 @@ The sections after it list further result changes, marked **[results]**.
   the mean, the score depended on the number of known documents: without author differences, four
   known documents gave 0.06 (cosine on z-scores), 0.84 (cosine on relative frequencies) and 0.94
   (minmax) against a chance level of 0.20; now all three give about 0.20. Refit any `CalibratedScorer`
-  trained on such scores. Scores with exactly one known document do not change, and neither do
+  trained on such scores. This change does not affect scores with exactly one known document,
   `kind: verify` or Cases.
 - **[results]** Scores of true authors are less extreme than before with several known documents, and
   more so with each added document. Do not reuse a fixed cut-off; calibrate on trials with the same
@@ -113,9 +169,24 @@ The sections after it list further result changes, marked **[results]**.
   the impostors resemble the questioned text, and is left out for `centroid` and `nearest` with
   several known documents.
 - Not corrected: unequal lengths of known and impostor texts shift the score, in earlier versions too
-  and also with one known document. On English novels with the GUI page's default features, known
-  texts of 5,000 words against impostors of 1,500 raised the mean score of unrelated texts from 0.22
-  to 0.64. The page now shows both median lengths; use excerpts of equal length.
+  and also with one known document. On English novels with raw character 3-gram counts, the GUI
+  page's default in earlier versions, known texts of 5,000 words against impostors of 1,500 raised the
+  mean score of unrelated texts from 0.22 to 0.64. The page now shows both median lengths; use
+  excerpts of equal length.
+- **[results]** The GUI Forensic page uses z-scored character 3-grams by default (before: raw counts).
+  On English novels this separates authors better: AUC 0.87 against 0.79 with four known texts, 0.78
+  against 0.68 with one. Unrelated texts no longer score high when the known text is longer: 0.14 on
+  average instead of 0.61 with one known text of 5,000 words against impostors of 1,500 (chance 0.20).
+  Do not compare old and new scores. The choice of the most frequent words was already z-scored.
+- With this default, known texts longer than the impostor texts lower every score, the true author's
+  included: with four known texts of 5,000 words and five impostor texts of 1,500, true authors scored
+  0.11 on average, below chance (0.25). Do not read a low score as evidence against the candidate when
+  the lengths differ. With only the 500 or 2,000 most frequent 3-grams (`max_features` in the API) and
+  one known text, the scores rise instead; the documentation has a table.
+- **[results]** An exact tie goes to the impostors here and in `kind: verify` and Cases. The
+  alphabetical order of the author names decided it in `kind: verify` and Cases, and rounding decided
+  it in `bitig.forensic.GeneralImpostors`. Re-run only if the same text was filed under the candidate
+  and an impostor; 232 other scores on the Federalist papers did not change.
 
 **Unmasking**
 
@@ -281,7 +352,7 @@ The sections after it list further result changes, marked **[results]**.
   features.
 - **[results]** German and French readability count syllables as vowel nuclei instead of
   hyphenation points, which undercounted (Abend, Oma, ami, école = 1). On gold lists of
-  ~100 words each: German 96%, French 98% correct.
+  111 German and 147 French words, 96% are correct in each language.
 - **[results]** `HierarchicalGroupComparison` uses `sigma_group` for the author spread (it
   was created but unused) and standardises each feature, returning the mean/SD used.
   `BayesianAuthorshipAttributor` rejects negative or NaN input at predict time too.

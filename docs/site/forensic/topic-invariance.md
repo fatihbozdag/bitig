@@ -53,8 +53,7 @@ between two letters belongs to the word: "don" in "don't" is a `prefix`, and "fa
 `mid_word`. Next to a digit, both are boundaries. Any whitespace counts, so a line break, tab
 or no-break space between two words gives `multi_word` just as a space does. The n-grams
 themselves stay different features ("e", line break, "i" is not "e i"), so wrap the lines of all
-texts in the same way, or unwrap them all. In decomposed text (NFD), where an accent is a character
-of its own, n-grams that contain an accent are labelled `punct`: normalise the texts to NFC first.
+texts in the same way, or unwrap them all.
 
 The definitions follow Sapkota et al. (2015), with these differences:
 

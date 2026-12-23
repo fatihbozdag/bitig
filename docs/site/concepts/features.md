@@ -171,8 +171,7 @@ corpus = Corpus(
 
 Match the convention of the ASCII texts in the corpus: the table writes the em dash as `--`, as the
 Federalist example texts do; use `"-"` if yours have a single hyphen. Use the converted corpus for
-this extractor only and count function words on the original texts: `FunctionWordExtractor` keeps a
-closing `'` as part of the word, so a converted `‚so‘` no longer counts as *so*.
+this extractor; function words are counted correctly without it.
 
 #### ReadabilityExtractor
 `ReadabilityExtractor(indices=None, language=None)`

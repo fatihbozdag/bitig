@@ -178,9 +178,8 @@ corpus = Corpus(
 
 Derleminizdeki ASCII metinlerin yazımına uyun: tablo uzun tireyi (`—`), Federalist örnek
 metinlerindeki gibi `--` olarak yazar; sizin metinleriniz tek tire kullanıyorsa `"-"` yazın.
-Dönüştürülmüş derlemi yalnızca bu çıkarıcı için kullanın, işlev sözcüklerini özgün metinlerde sayın:
-`FunctionWordExtractor` kapanıştaki `'` işaretini sözcüğün parçası sayar, bu yüzden dönüştürülmüş
-`‚so‘` artık *so* olarak sayılmaz.
+Dönüştürülmüş derlemi bu çıkarıcı için kullanın; işlev sözcükleri dönüştürme yapılmadan da doğru
+sayılır.
 
 #### ReadabilityExtractor
 `ReadabilityExtractor(indices=None, language=None)`
