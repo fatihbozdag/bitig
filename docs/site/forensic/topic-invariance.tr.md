@@ -22,15 +22,23 @@ Yedi kategori:
 
 | Kategori | Açıklama |
 |---|---|
-| `prefix` | sözcük başı + karakter içi (ör., "there" içindeki "the") |
-| `suffix` | karakter içi + sözcük sonu (ör., "running" içindeki "ing") |
+| `prefix` | sözcük başında başlar, sözcüğün içinde biter (ör., "there" içindeki "the") |
+| `suffix` | sözcüğün içinde başlar, sözcük sonunda biter (ör., "running" içindeki "ing") |
 | `whole_word` | tam olarak bir sözcük, her iki uçta sınır |
 | `mid_word` | tek bir sözcüğün tamamen içinde |
-| `multi_word` | iki sözcük arasındaki boşluğu kapsıyor |
+| `multi_word` | başka karakterlerin arasında boşluk içeriyor (ör., "the cat" içindeki "e c") |
 | `punct` | herhangi bir noktalama karakteri içeriyor |
-| `space` | boşluk içeriyor ancak multi_word için yeterli değil |
+| `space` | yalnızca başında ya da sonunda boşluk var |
 
-Sapkota et al. (2015), konu geçişli atıflama deneylerinde en iyi sonucu **ek (prefix + suffix) + punct** n-gramlarının verdiğini bulmuştur. Bu alt küme varsayılan değildir: aşağıdaki gibi açıkça istemeniz gerekir.
+Bir sözcük boşlukta, noktalamada ya da belgenin ucunda başlar ve biter. Bu yüzden "ing", "running," içinde `suffix`, "the" ise "(there" içinde `prefix` olur. İki harf arasındaki kesme işareti ya da tire sözcüğe aittir: "don't" içindeki "don" `prefix`, "old-fashioned" içindeki "fas" `mid_word` olur. Aynı kural Türkçedeki kesme işareti için de geçerlidir: "Ankara'dan" içindeki "dan" `suffix`, "ara" ise `mid_word` olur. Rakamın yanında ikisi de sınırdır. Her boşluk türü sayılır; iki sözcük arasındaki satır sonu, sekme ya da bölünmez boşluk da normal boşluk gibi `multi_word` verir. N-gramların kendileri yine ayrı özniteliklerdir ("e", satır sonu, "i" ile "e i" aynı değildir); bu yüzden bütün metinlerde satırları aynı biçimde bölün ya da hepsinde satır sonlarını kaldırın. Aksanın ayrı bir karakter olduğu ayrıştırılmış metinde (NFD), aksan içeren n-gramlar `punct` olarak etiketlenir: metinleri önce NFC'ye normalleştirin.
+
+Tanımlar Sapkota et al. (2015) çalışmasını izler; farklar şunlardır:
+
+- Makalede on kategori vardır. bitig, makalenin space-prefix ve space-suffix n-gramlarını (başında ya da sonunda boşluk) `space` içinde, beg-punct, mid-punct ve end-punct n-gramlarını `punct` içinde toplar.
+- Makaledeki örnek "old-fashioned" sözcüğünü tireden böler: "old" tam sözcük, "fas" ön ektir. bitig'de bunlar `prefix` ve `mid_word` olur.
+- Makale yalnızca eğitim belgelerinde en az beş kez geçen 3-gramları kullandı; bitig hepsini tutar.
+
+Makalede **ek + punct** n-gramları, hem aynı konuda hem de konular arasında, tüm n-gramlar kadar iyi ya da onlardan daha iyi sonuç verdi. Makalenin ek grubu space-prefix ve space-suffix kategorilerini de içerir; bu yüzden tam küme `("prefix", "suffix", "space", "punct")` olur. Aşağıdaki örnek `space` kategorisini dışarıda bırakır. İki küme de varsayılan değildir: açıkça istemeniz gerekir.
 
 ```python
 from bitig.forensic import CategorizedCharNgramExtractor

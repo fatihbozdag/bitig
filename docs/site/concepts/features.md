@@ -257,9 +257,10 @@ is faster and carries more signal per dimension.
 *Expect:* dense count matrix restricted to the chosen n-gram categories. The default
 `categories=None` keeps all seven categories, i.e. no filtering.
 
-Sapkota et al. 2015 found affix + punctuation n-grams worked best across topics; pass
-`categories=("prefix", "suffix", "punct")` explicitly to get that subset. `categories` must be a
-list or tuple.
+In Sapkota et al. 2015, affix + punctuation n-grams did as well as or better than all n-grams. Pass
+`categories=("prefix", "suffix", "punct")` explicitly to keep these; add `"space"` for the paper's
+full affix group. `categories` must be a list or tuple. Category definitions and the differences
+from the paper: [Topic-invariant features](../forensic/topic-invariance.md#sapkota-character-n-gram-categories).
 
 #### distort_corpus
 `distort_corpus(corpus, mode="dv_ma")`
