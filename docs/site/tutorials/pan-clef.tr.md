@@ -177,7 +177,7 @@ print(f"mean score (target trials): {scores[labels == 1].mean():.3f}")
 print(f"mean score (non-target):    {scores[labels == 0].mean():.3f}")
 ```
 
-Bu yapay kurulumdaki çıktı (bitig'in geliştirme sürümü, numpy 2.5.3 ve scikit-learn 1.10.0 ile):
+Bu yapay kurulumdaki çıktı (bitig 0.3.2, numpy 2.5.3 ve scikit-learn 1.10.0 ile):
 
 ```
 Corpus: 80 documents from 40 authors
