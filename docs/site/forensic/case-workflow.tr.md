@@ -97,6 +97,49 @@ Bir reçeteyi yeniden seçmek (`Case.change_recipe` ya da reçete değiştirdikt
 yeni ayarı uygular. Özel (custom) çalışmalar yazdığınız gibi saklanır; `mfw` ve
 `word_ngram` özniteliklerine `lowercase: true` satırını kendiniz ekleyin.
 
+Bir `delta_attribution` vakası sözcükleri seçerken ve ölçeklerken sorgulanan belgeleri de katar;
+`bitig delta --test-filter` ise yalnızca bilinen belgeleri kullanır. Bilinen metin azsa ikisi farklı
+yazar gösterebilir; bunun ne sıklıkta olduğu için bkz.
+[study.yaml şeması](../reference/config.md#desteklenen-turler). Bir `zeta_contrast` vakası bütün
+belgeleri sayar; uzunlukları farklı delilleri eklemeden önce
+[eşit parçalara](../concepts/methods.md#karstlk-zeta) bölün.
+
+### Dil
+
+Elle değiştirmediğiniz sürece bir vaka İngilizce olarak çalışır (`preprocess.language: en`). Ne *New
+case* sayfası, ne reçete çekmeceleri, ne de `bitig case new` bir dil ayarı sunar; raporlar da dili
+belirtmez. Diğer diller `tr`, `de`, `es` ve `fr`'dir; başka bir değer reddedilir.
+
+Dil, işlev sözcüğü listesini ve okunabilirlik formüllerini seçer. Yerleşik reçetelerden yalnızca
+`bayesian` bunlardan birini kullanır: ayar yapılmazsa Türkçe bir vaka İngilizce işlev sözcüğü
+listesiyle analiz edilir ve hiçbir uyarı verilmez. Diğer reçeteler sözcükleri metinlerin kendisinden
+sayar ve her dil ayarında aynı değerleri verir.
+
+Dili çalıştırmadan önce iki yoldan biriyle ayarlayın:
+
+- **Python**; reçete korunur:
+
+    ```python
+    case.set_param("preprocess", {"language": "tr"})
+    ```
+
+    `preprocess` bloğunun tamamını verin; `"preprocess.language"` geçerli bir hedef değildir.
+    Reçetenin çekmecesini sonradan kaydetmek ayarı korur.
+
+- **Arayüz**: Method adımında *Custom* düzenleyicisini açın, şu satırları en üst düzeye ekleyin ve
+  *Save* düğmesine basın. Vakanın reçetesi bundan sonra `custom` olur.
+
+    ```yaml
+    preprocess:
+      language: tr
+    ```
+
+İki yol da Türkçe metinlerle denendi: çalıştırma 151 Türkçe işlev sözcüğünü kullanır,
+`type: readability` özniteliği de İngilizce indeksler yerine Ateşman ve Bezirci-Yılmaz değerlerini
+verir. Yerleşik bir reçeteyi yeniden seçmek (o reçeteye geçip *Save* düğmesine basmak ya da
+`Case.change_recipe`) vakayı İngilizceye döndürür. Method adımındaki `study.yaml` önizlemesi, dil
+ayarlanmışsa onu gösterir; çalıştırma dizinindeki `resolved_config.json` dili her zaman kaydeder.
+
 ## Adım adım örnek (CLI + Python)
 
 Bu komutlar bitig'in geliştirme sürümünde gösterildiği gibi çalıştırıldı. Her komut

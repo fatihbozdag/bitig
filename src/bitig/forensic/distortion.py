@@ -17,7 +17,9 @@ Two variants (Stamatatos 2017):
 
 Deviations from Stamatatos (2017), which masks digits too (``#``) and keeps the k most
 frequent words of a reference corpus (the BNC): bitig leaves digits as they are and keeps
-a function-word list derived from Universal Dependencies part-of-speech tags.
+the bundled function-word list of the language. The Turkish, German, Spanish and French
+lists are derived from Universal Dependencies part-of-speech tags; the English list has no
+recorded source.
 
 Both variants target the *document text* — downstream feature extractors operate on the
 distorted text without modification. Use :func:`distort_corpus` to produce a new Corpus,

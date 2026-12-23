@@ -129,6 +129,23 @@ tırnaktan hemen önceki sözcük (`'I know what it is'`) sayılır; alıntını
 sözcük sonunda başka bir kesme işareti (`goin'`) ya da paragraf sonu varsa sayılmaz.
 İngilizcede kısaltılmış `an'` (*and*) ve `a'` (*have*) hiçbir zaman `an` ve `a` olarak sayılmaz.
 
+İngilizce liste 188 sözcük içerir ve yazar tespiti çalışmalarının dayandığı bazı sözcükleri
+içermez; *upon*, *may*, *might*, *without*, *one*, *also*, *every*, *always*, *within*, *among* ve
+*whilst* bunlardandır. `wordlist` paketlenmiş listenin yerine geçer; listeyi genişletmek için
+ikisini birlikte verin:
+
+```python
+from bitig import FunctionWordExtractor
+
+bundled = FunctionWordExtractor().fit_transform(corpus).feature_names  # İngilizce derlemde 188 sözcük
+extra = ["upon", "may", "might", "without", "one", "also", "every", "always", "within",
+         "among", "whilst"]
+fm = FunctionWordExtractor(wordlist=[*bundled, *extra], scale="zscore").fit_transform(corpus)
+```
+
+`study.yaml` içinde `wordlist:` altına listenin tamamını yazın; `"on"`, `"off"` ve `"no"`
+sözcüklerini tırnak içine alın, yoksa YAML bunları doğru/yanlış değeri olarak okur.
+
 #### PunctuationExtractor
 `PunctuationExtractor()`
 
@@ -138,8 +155,32 @@ sözcük sonunda başka bir kesme işareti (`goin'`) ya da paragraf sonu varsa s
 çıkarılmışsa (örn. düzeltme yapılmamış OCR çıktısı).
 *Beklenen sonuç:* Python'un `string.punctuation` dizisindeki her karakter için bir sütun
 içeren, ham sayımlardan oluşan `(n_docs, 32)` matris. `scale` argümanı almaz; belgelerin
-uzunlukları farklıysa sonradan normalize edin. Tipografik tırnaklar, tireler ve üç nokta
-karakteri ile `« »` ve `¿ ¡` sayılmaz; bunları kullanan metinleri önce normalleştirin.
+uzunlukları farklıysa sonradan normalize edin.
+
+Yalnızca ASCII işaretleri sayılır. Tipografik tırnaklar ve kesme işaretleri (`“ ” „ ‘ ’ ‚`), uzun
+tireler (`— –`), üç nokta karakteri (`…`), açılı tırnaklar (`« » ‹ ›`) ve `¿ ¡` sayılmaz. Dizgi baskı ile
+düz ASCII metinleri karıştıran bir derlem bu durumda yazara göre değil tipografiye göre ayrışabilir; bu
+nedenle işaretleri önce dönüştürün (`¿ ¡` için ASCII karşılığı yoktur, sayılmadan kalırlar):
+
+```python
+from bitig import Corpus, Document
+
+marks = {"“": '"', "”": '"', "„": '"', "«": '"', "»": '"', "‘": "'", "’": "'",
+         "‚": "'", "‹": "'", "›": "'", "—": "--", "–": "-", "…": "..."}
+corpus = Corpus(
+    documents=[
+        Document(id=d.id, text=d.text.translate(str.maketrans(marks)), metadata=d.metadata)
+        for d in corpus.documents
+    ],
+    language=corpus.language,
+)
+```
+
+Derleminizdeki ASCII metinlerin yazımına uyun: tablo uzun tireyi (`—`), Federalist örnek
+metinlerindeki gibi `--` olarak yazar; sizin metinleriniz tek tire kullanıyorsa `"-"` yazın.
+Dönüştürülmüş derlemi yalnızca bu çıkarıcı için kullanın, işlev sözcüklerini özgün metinlerde sayın:
+`FunctionWordExtractor` kapanıştaki `'` işaretini sözcüğün parçası sayar, bu yüzden dönüştürülmüş
+`‚so‘` artık *so* olarak sayılmaz.
 
 #### ReadabilityExtractor
 `ReadabilityExtractor(indices=None, language=None)`

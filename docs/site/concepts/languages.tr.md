@@ -40,6 +40,8 @@ preprocess:
 
 `preprocess.spacy` (model, backend, device, exclude) kabul edilir ama henüz kullanılmaz, çünkü `bitig run` ayrıştırma yapmaz; bkz. [study.yaml şeması](../reference/config.md#preprocess).
 
+Bir Forensic Lab vakasında dil alanı yoktur; elle ayarlamadığınız sürece vaka İngilizce olarak çalışır. Bkz. Vaka iş akışı sayfasında [Dil](../forensic/case-workflow.md#dil).
+
 Komut satırından, `bitig init` veya `bitig ingest` komutuna `--language` bayrağını ekleyin:
 
 ```bash
@@ -75,6 +77,10 @@ python scripts/regenerate_function_words.py --lang tr \
 ```
 
 Ağaç bankası klasöründe `.conllu` dosyası ya da kapalı sınıf belirteci yoksa betik hatayla sonlanır.
+
+İngilizce listenin (188 sözcük) kaynağı kayıtlı değildir. *upon*, *may*, *might*, *one* ve
+*also* gibi yaygın işlev sözcüklerini içermez; bunların nasıl ekleneceği
+[Features](features.md#functionwordextractor) sayfasında gösterilir.
 
 ## Okunabilirlik formülleri
 

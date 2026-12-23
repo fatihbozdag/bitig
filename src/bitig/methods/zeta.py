@@ -156,6 +156,12 @@ class _ZetaBase:
 
 
 class ZetaClassic(_ZetaBase):
+    """Craig's Zeta: the share of documents in A minus the share in B that contain a word.
+
+    Whole documents are counted, not equal-sized segments, so longer texts contain more words
+    simply by being longer. Cut texts of unequal length into equal pieces first.
+    """
+
     def _score(
         self,
         count_in_a: Counter[str],

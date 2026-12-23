@@ -96,6 +96,8 @@ distorted = distort_corpus(
 )
 ```
 
+Paketlenmiş İngilizce liste *upon*, *may*, *might*, *one*, *also* ve başka yaygın işlev sözcüklerini içermez; bozunum bunları içerik sözcüğü gibi maskeler. Korumak için paketlenmiş sözcükleri kendi sözcüklerinizle birlikte geçirin; bkz. [FunctionWordExtractor](../concepts/features.md#functionwordextractor).
+
 Her sözcüğü içerik sözcüğü olarak değerlendirmek için `frozenset()` geçirin (DV-MA bu durumda her sözcüğü maskeler; rakamlar, noktalama ve boşluklar yine kalır).
 
 ## İkisini birleştirme
