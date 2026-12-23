@@ -88,6 +88,48 @@ anyway. Choosing a recipe again (`Case.change_recipe`, or *Save* after switching
 applies the new setting. Custom studies are stored as you write them; add `lowercase: true`
 to `mfw` and `word_ngram` features yourself.
 
+A `delta_attribution` case chooses its words and scales them with the questioned documents included,
+while `bitig delta --test-filter` uses the known documents only. With few known texts the two can
+name different authors; see [study.yaml schema](../reference/config.md#supported-types) for how
+often. A `zeta_contrast` case counts whole documents, so cut evidence of unequal length into
+[equal pieces](../concepts/methods.md#contrast-zeta) before you add it.
+
+### Language
+
+A case runs as English (`preprocess.language: en`) unless you change that by hand. Neither *New case*
+nor the recipe drawers nor `bitig case new` offers a language setting, and the reports do not state
+the language. Other languages are `tr`, `de`, `es` and `fr`; any other value is refused.
+
+The language selects the function-word list and the readability formulas. Of the built-in recipes only
+`bayesian` uses either: without the setting, a Turkish case is analysed with the English
+function-word list, and nothing warns you. The other recipes count words from the texts themselves
+and give the same values in every language setting.
+
+Set it before the run in one of two ways:
+
+- **Python**, which keeps the recipe:
+
+    ```python
+    case.set_param("preprocess", {"language": "tr"})
+    ```
+
+    Pass the whole `preprocess` block; `"preprocess.language"` is not a valid target. Saving the
+    recipe's drawer later keeps the setting.
+
+- **GUI**: open the *Custom* editor on the Method step, add these lines at the top level and press
+  *Save*. The case then has the recipe `custom`.
+
+    ```yaml
+    preprocess:
+      language: tr
+    ```
+
+Both ways were checked with Turkish texts: the run uses the 151 Turkish function words, and a feature
+of `type: readability` gives Ateşman and Bezirci-Yılmaz instead of the English indices. Choosing a
+built-in recipe again (switching to it and pressing *Save*, or `Case.change_recipe`) sets the case
+back to English. The `study.yaml` preview on the Method step shows the language when one is set, and
+`resolved_config.json` in the run directory always records it.
+
 ## Walkthrough (CLI + Python)
 
 These commands were run as shown on bitig's development version. Nothing goes into

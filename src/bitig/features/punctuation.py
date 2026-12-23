@@ -18,6 +18,11 @@ _PUNCT = sorted(string.punctuation)  # deterministic column order
 
 
 class PunctuationExtractor(BaseFeatureExtractor):
+    """Raw counts of the 32 ASCII characters of ``string.punctuation``, one column each.
+
+    Typographic quotes, dashes, the ellipsis character, guillemets and ¿ ¡ are not counted.
+    """
+
     feature_type = "punctuation"
 
     def __init__(self) -> None:

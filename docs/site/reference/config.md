@@ -94,8 +94,8 @@ type-specific params, written either inline or under a `params:` key. Feature id
 | `mfw` | `n`, `min_df`, `max_df`, `scale` ({none, zscore, l1, l2}), `lowercase` |
 | `word_ngram` | `n` (int or [min, max]), `lowercase`, `scale`, `max_features` |
 | `char_ngram` | `n` (int or [min, max]), `include_boundaries`, `scale`, `max_features` |
-| `function_word` | `wordlist` (optional list), `language`, `scale` |
-| `punctuation` | (none) |
+| `function_word` | `wordlist` (optional list; [replaces the bundled one](../concepts/features.md#functionwordextractor)), `language`, `scale` |
+| `punctuation` | (none); counts [ASCII marks only](../concepts/features.md#punctuationextractor) |
 | `lexical_diversity` | `indices` (default `[ttr, yules_k]`) |
 | `readability` | `indices`, `language` |
 
@@ -117,6 +117,19 @@ including unlabelled (questioned) ones. `bitig delta` and `bitig bayesian` with 
 fit them on the training documents only, so their results can differ from a study's. `classify`
 refits the feature inside each training fold.
 
+The difference matters when there are few known texts. In 300 trials on the Federalist papers (2 to 4
+known papers per author, one questioned paper, 500 words, `lowercase: true`) the two ways named
+different authors in 8% of the trials with `burrows` and 9% with `cosine`. Neither way was better
+throughout:
+
+| Share of correct attributions | Questioned text included (`bitig run`, Cases) | Known texts only (`bitig delta --test-filter`) |
+|---|---|---|
+| `burrows` | 0.690 | 0.717 |
+| `cosine` | 0.893 | 0.840 |
+
+On a small set, run both with the same settings (for these, `bitig delta --mfw 500 --mfw-min 1`) and
+report a disagreement.
+
 ## methods
 
 Each method is a dict with an `id`, a `kind`, an optional `features` (feature id), an
@@ -135,7 +148,7 @@ unique and a plain folder name (no `/` or `\`, not `.`, `..` or `resolved_config
 | kind | Description |
 |---|---|
 | `delta` | Nearest-centroid attribution; needs `features` and `group_by`. `variant:` is one of `burrows` (default), `cosine`, `eder`, `eder_simple`, `argamon_linear`, `quadratic`. `method:` is a deprecated alias for `variant:`. |
-| `zeta` | Craig's Zeta; needs `group_by`. Params: `variant` (`classic` default, `eder`), `top_k` (default 20), `min_df`, `group_a`, `group_b` (both or neither; default: the two largest groups). |
+| `zeta` | Craig's Zeta; needs `group_by`. Counts whole documents, so [cut texts of unequal length](../concepts/methods.md#contrast-zeta) first. Params: `variant` (`classic` default, `eder`), `top_k` (default 20), `min_df`, `group_a`, `group_b` (both or neither; default: the two largest groups). |
 | `reduce` | Dimensionality reduction; needs `features`. `variant`: `pca` (default), `mds`, `tsne`, `umap` (extra `bitig[cluster]`); `n_components` (default 2) plus the underlying estimator's own keyword arguments. |
 | `cluster` | Clustering; needs `features`. `variant`: `hierarchical` (default; `n_clusters`, `linkage`, `metric`), `kmeans` (`n_clusters`, `random_state`, `n_init`), `hdbscan` (`min_cluster_size`, `min_samples`, `metric`; extra `bitig[cluster]`). |
 | `consensus` | Bootstrap consensus tree. Params: `mfw_bands` (default `[100, 200, 300]`), `replicates` (default 20), `subsample` (default 0.8), `support_threshold` (default 0.5), `seed`. The result holds `newick`, `consensus_clades` (the clades of the tree) and `support` (every clade seen); see [Methods](../concepts/methods.md#bootstrapconsensus). |

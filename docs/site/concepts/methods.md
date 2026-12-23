@@ -103,8 +103,49 @@ df_a, df_b = result.tables   # top-k A-preferred / B-preferred words with propor
 
 A word's proportion in a group is the share of the group's **whole documents** that contain it.
 bitig does not cut texts into equal-sized segments first, as Craig & Kinney (2009) do, so a longer
-text contains more words simply by being longer. Use texts of similar length, or split them into
-equal parts before loading.
+text contains more words simply by being longer, and length can look like style. An example with one
+author only: the 51 Hamilton papers of the Federalist corpus, every second one shortened to its first
+500 words. The whole papers score up to 1.00 (`publius`, `found`, `had`, `could`), the shortened ones
+no higher than 0.12. With all papers cut into 500-word pieces, the highest score of the first group
+is 0.27. (The shortened group is then led by `york`, 0.64: every piece it has left is the opening of
+a paper, with the address to the people of New York.)
+
+Unless your texts are of similar length, cut them into equal pieces first. bitig has no option for
+this; a few lines of Python do it:
+
+```python
+from bitig import Corpus, Document
+
+def cut_equal(corpus, size=1000):
+    pieces = []
+    for doc in corpus.documents:
+        words = doc.text.split()
+        for n, start in enumerate(range(0, len(words) - size + 1, size), start=1):
+            text = " ".join(words[start : start + size])
+            pieces.append(Document(id=f"{doc.id}_{n}", text=text, metadata=dict(doc.metadata)))
+    return Corpus(documents=pieces, language=corpus.language)
+
+result = ZetaClassic(group_by="author", group_a="Hamilton", group_b="Madison").fit_transform(
+    cut_equal(corpus)
+)
+```
+
+The words left over at the end of a text are dropped, and a text shorter than `size` drops out
+entirely, so choose a `size` that your shortest text reaches. The proportions are then shares of
+pieces, and a long text counts with more pieces than a short one. For `bitig zeta`, `bitig run` or a
+Case, save the pieces as files and use those:
+
+```python
+from pathlib import Path
+
+out = Path("corpus_cut")
+out.mkdir()
+rows = ["filename\tauthor"]
+for doc in cut_equal(corpus).documents:
+    (out / f"{doc.id}.txt").write_text(doc.text, encoding="utf-8")
+    rows.append(f"{doc.id}.txt\t{doc.metadata['author']}")
+(out / "metadata.tsv").write_text("\n".join(rows) + "\n", encoding="utf-8")
+```
 
 Give `group_a` and `group_b` together or not at all (default: the two groups with the most
 documents). Unknown or identical groups raise `ValueError`. Words with equal scores are listed

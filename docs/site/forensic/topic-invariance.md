@@ -122,6 +122,10 @@ distorted = distort_corpus(
 )
 ```
 
+The bundled English list lacks *upon*, *may*, *might*, *one*, *also* and other common function
+words, so distortion masks them as content. Pass the bundled words plus your own to keep them; see
+[FunctionWordExtractor](../concepts/features.md#functionwordextractor).
+
 Pass `frozenset()` to treat every word as content (DV-MA then masks every word; digits,
 punctuation and whitespace still remain).
 

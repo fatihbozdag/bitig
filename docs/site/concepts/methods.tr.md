@@ -77,7 +77,40 @@ result = ZetaClassic(group_by="author", top_k=50, group_a="Hamilton", group_b="M
 df_a, df_b = result.tables   # oranlarla birlikte en yüksek k A-tercihli / B-tercihli sözcükler
 ```
 
-Bir sözcüğün bir gruptaki oranı, o gruptaki **bütün belgelerin** ne kadarının sözcüğü içerdiğidir. bitig, Craig & Kinney'nin (2009) yaptığı gibi metinleri önce eşit boyutlu parçalara bölmez; bu nedenle uzun bir metin yalnızca uzun olduğu için daha çok sözcük içerir. Benzer uzunlukta metinler kullanın ya da metinleri yüklemeden önce eşit parçalara bölün.
+Bir sözcüğün bir gruptaki oranı, o gruptaki **bütün belgelerin** ne kadarının sözcüğü içerdiğidir. bitig, Craig & Kinney'nin (2009) yaptığı gibi metinleri önce eşit boyutlu parçalara bölmez; bu nedenle uzun bir metin yalnızca uzun olduğu için daha çok sözcük içerir ve uzunluk üslup gibi görünebilir. Tek yazarlı bir örnek: Federalist derlemindeki 51 Hamilton makalesinin her ikincisi ilk 500 sözcüğüne kısaltıldı. Bütün makalelerin puanı 1.00'e kadar çıkar (`publius`, `found`, `had`, `could`), kısaltılmış olanlarınki 0.12'yi geçmez. Tüm makaleler 500 sözcüklük parçalara bölündüğünde ilk grubun en yüksek puanı 0.27'dir. (Kısaltılmış grubun başında o zaman 0.64 ile `york` vardır: elinde kalan her parça, New York halkına hitapla başlayan bir makale girişidir.)
+
+Metinleriniz benzer uzunlukta değilse önce onları eşit parçalara bölün. bitig'de bunun için bir seçenek yoktur; birkaç satır Python yeterlidir:
+
+```python
+from bitig import Corpus, Document
+
+def cut_equal(corpus, size=1000):
+    pieces = []
+    for doc in corpus.documents:
+        words = doc.text.split()
+        for n, start in enumerate(range(0, len(words) - size + 1, size), start=1):
+            text = " ".join(words[start : start + size])
+            pieces.append(Document(id=f"{doc.id}_{n}", text=text, metadata=dict(doc.metadata)))
+    return Corpus(documents=pieces, language=corpus.language)
+
+result = ZetaClassic(group_by="author", group_a="Hamilton", group_b="Madison").fit_transform(
+    cut_equal(corpus)
+)
+```
+
+Metnin sonunda artan sözcükler atılır, `size` değerinden kısa bir metin ise tümüyle dışarıda kalır; bu nedenle en kısa metninizin ulaştığı bir `size` seçin. Oranlar bu durumda parçaların payıdır ve uzun bir metin kısa bir metinden daha çok parçayla sayılır. `bitig zeta`, `bitig run` ya da bir vaka için parçaları dosya olarak kaydedip onları kullanın:
+
+```python
+from pathlib import Path
+
+out = Path("corpus_cut")
+out.mkdir()
+rows = ["filename\tauthor"]
+for doc in cut_equal(corpus).documents:
+    (out / f"{doc.id}.txt").write_text(doc.text, encoding="utf-8")
+    rows.append(f"{doc.id}.txt\t{doc.metadata['author']}")
+(out / "metadata.tsv").write_text("\n".join(rows) + "\n", encoding="utf-8")
+```
 
 `group_a` ve `group_b` ya birlikte verilir ya da hiç verilmez (varsayılan: en çok belgesi olan iki grup). Bilinmeyen ya da aynı olan gruplar `ValueError` verir. Eşit puanlı sözcükler alfabetik sıralanır; `top_k` sınırına hangilerinin gireceğini de bu sıra belirler.
 

@@ -46,6 +46,9 @@ preprocess:
 `preprocess.spacy` (model, backend, device, exclude) is accepted but not used yet, because
 `bitig run` parses nothing; see the [study.yaml schema](../reference/config.md#preprocess).
 
+A Forensic Lab case has no language field and runs as English unless you set it by hand; see
+[Language](../forensic/case-workflow.md#language) in the Case workflow.
+
 From the CLI, pass `--language` to `bitig init` or `bitig ingest`:
 
 ```bash
@@ -103,6 +106,10 @@ python scripts/regenerate_function_words.py --lang tr \
 
 The script exits with an error if the treebank folder holds no `.conllu` files or no closed-class
 tokens.
+
+The English list (188 words) has no recorded source. It lacks common function words such as *upon*,
+*may*, *might*, *one* and *also*;
+[Features](features.md#functionwordextractor) shows how to add them.
 
 ## Readability formulas
 

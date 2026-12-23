@@ -113,7 +113,9 @@ varsayılanı 5'tir.
 
 `--test-filter` verilmedikçe `delta` ve `bayesian` tüm belgeler üzerinde eğitilir; bu durumda
 eşleşmeler örneklem içidir ve çıktı bunu belirtir. Filtre `anahtar=değer` biçiminde olmalı, en az
-bir belgeyle eşleşmeli ve eğitim için en az bir belge bırakmalıdır. Eğitim belgelerinin
+bir belgeyle eşleşmeli ve eğitim için en az bir belge bırakmalıdır. Filtrelenen belgeler, `bitig run`
+ve vakalardan farklı olarak, sözcüklerin seçimine ve ölçeklenmesine katılmaz; küçük kümelerde ikisi
+[farklı yazar gösterebilir](config.md#desteklenen-turler). Eğitim belgelerinin
 `--group-by` sütununda bir değeri olmalıdır; dışarıda tutulanlarda bu hücre boş olabilir.
 
 ## Düzenleme

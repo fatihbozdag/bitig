@@ -110,8 +110,10 @@ only `reduce`, `cluster`, `consensus` and `classify` take `--seed` (default 42).
 
 `delta` and `bayesian` fit on every document unless you pass `--test-filter`; the matches are then
 in-sample, and the output says so. A filter must be `key=value`, match at least one document and
-leave at least one for training. Training documents need a value in the `--group-by` column;
-held-out ones may be blank.
+leave at least one for training. The filtered documents then take no part in choosing the words or
+scaling them, unlike in `bitig run` and Cases; on small sets the two
+[can name different authors](config.md#supported-types). Training documents need a value in the
+`--group-by` column; held-out ones may be blank.
 
 ## Orchestration
 

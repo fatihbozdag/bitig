@@ -72,6 +72,14 @@ def _load_bundled_list(language: str) -> list[str]:
 
 
 class FunctionWordExtractor(BaseFeatureExtractor):
+    """Counts of the function words on a list, one column per word.
+
+    Without ``wordlist`` the bundled list of ``language`` (or of the corpus language) is used.
+    ``wordlist`` replaces that list; it does not extend it. The bundled English list (188 words)
+    lacks upon, may, might, without, one, also, every, always, within, among and whilst, among
+    others. ``feature_names`` of the fitted matrix holds the words in use.
+    """
+
     feature_type = "function_word"
 
     def __init__(

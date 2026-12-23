@@ -125,6 +125,23 @@ karıştırıyorsa — dile özgü sözcük listesi uygulanmaz.
 `"l1"` / `"l2"` satırları normalize eder. `wordlist` verilmezse sözcük listesi `language`
 (ya da derlem dili) için paketlenmiş listeden gelir (bkz. [Languages](languages.md)).
 
+İngilizce liste 188 sözcük içerir ve yazar tespiti çalışmalarının dayandığı bazı sözcükleri
+içermez; *upon*, *may*, *might*, *without*, *one*, *also*, *every*, *always*, *within*, *among* ve
+*whilst* bunlardandır. `wordlist` paketlenmiş listenin yerine geçer; listeyi genişletmek için
+ikisini birlikte verin:
+
+```python
+from bitig import FunctionWordExtractor
+
+bundled = FunctionWordExtractor().fit_transform(corpus).feature_names  # İngilizce derlemde 188 sözcük
+extra = ["upon", "may", "might", "without", "one", "also", "every", "always", "within",
+         "among", "whilst"]
+fm = FunctionWordExtractor(wordlist=[*bundled, *extra], scale="zscore").fit_transform(corpus)
+```
+
+`study.yaml` içinde `wordlist:` altına listenin tamamını yazın; `"on"`, `"off"` ve `"no"`
+sözcüklerini tırnak içine alın, yoksa YAML bunları doğru/yanlış değeri olarak okur.
+
 #### PunctuationExtractor
 `PunctuationExtractor()`
 
@@ -134,8 +151,26 @@ karıştırıyorsa — dile özgü sözcük listesi uygulanmaz.
 çıkarılmışsa (örn. düzeltme yapılmamış OCR çıktısı).
 *Beklenen sonuç:* Python'un `string.punctuation` dizisindeki her karakter için bir sütun
 içeren, ham sayımlardan oluşan `(n_docs, 32)` matris. `scale` argümanı almaz; belgelerin
-uzunlukları farklıysa sonradan normalize edin. Tipografik tırnaklar, tireler ve üç nokta
-karakteri ile `« »` ve `¿ ¡` sayılmaz; bunları kullanan metinleri önce normalleştirin.
+uzunlukları farklıysa sonradan normalize edin.
+
+Yalnızca ASCII işaretleri sayılır. Tipografik tırnaklar ve kesme işaretleri (`“ ” „ ‘ ’`), uzun
+tireler (`— –`), üç nokta karakteri (`…`), açılı tırnaklar (`« »`) ve `¿ ¡` sayılmaz. Dizgi baskı ile
+düz ASCII metinleri karıştıran bir derlem bu durumda yazara göre değil tipografiye göre ayrışabilir; bu
+nedenle işaretleri önce dönüştürün (`¿ ¡` için ASCII karşılığı yoktur, sayılmadan kalırlar):
+
+```python
+from bitig import Corpus, Document
+
+marks = {"“": '"', "”": '"', "„": '"', "«": '"', "»": '"', "‘": "'", "’": "'",
+         "—": "-", "–": "-", "…": "..."}
+corpus = Corpus(
+    documents=[
+        Document(id=d.id, text=d.text.translate(str.maketrans(marks)), metadata=d.metadata)
+        for d in corpus.documents
+    ],
+    language=corpus.language,
+)
+```
 
 #### ReadabilityExtractor
 `ReadabilityExtractor(indices=None, language=None)`

@@ -119,6 +119,22 @@ z-scores relative frequencies (`count / document token count`), `"l1"` / `"l2"`
 normalise the rows. The word list comes from the bundled list for `language` (or the
 corpus language) unless you pass `wordlist` (see [Languages](languages.md)).
 
+The English list has 188 words and leaves out several that authorship studies rely on, among them
+*upon*, *may*, *might*, *without*, *one*, *also*, *every*, *always*, *within*, *among* and
+*whilst*. `wordlist` replaces the bundled list, so to extend it, pass the two together:
+
+```python
+from bitig import FunctionWordExtractor
+
+bundled = FunctionWordExtractor().fit_transform(corpus).feature_names  # the 188 words of an English corpus
+extra = ["upon", "may", "might", "without", "one", "also", "every", "always", "within",
+         "among", "whilst"]
+fm = FunctionWordExtractor(wordlist=[*bundled, *extra], scale="zscore").fit_transform(corpus)
+```
+
+In `study.yaml`, write the complete list under `wordlist:` and quote `"on"`, `"off"` and `"no"`, which
+YAML otherwise reads as true and false.
+
 #### PunctuationExtractor
 `PunctuationExtractor()`
 
@@ -128,8 +144,26 @@ punctuation usage is remarkably author-specific and corpus-robust.
 (e.g., OCR output without correction).
 *Expect:* `(n_docs, 32)` matrix of raw counts, one column per character in Python's
 `string.punctuation`. It takes no `scale` argument; normalise downstream if documents
-differ in length. Typographic quotes, dashes and ellipses, `« »` and `¿ ¡` are not counted, so
-normalise editions that use them first.
+differ in length.
+
+Only ASCII marks are counted. Typographic quotes and apostrophes (`“ ” „ ‘ ’`), dashes (`— –`), the
+ellipsis character (`…`), guillemets (`« »`) and `¿ ¡` are not. A corpus that mixes typeset and
+plain-ASCII editions can then separate by typography rather than by author, so convert the marks
+first (`¿ ¡` have no ASCII counterpart and stay uncounted):
+
+```python
+from bitig import Corpus, Document
+
+marks = {"“": '"', "”": '"', "„": '"', "«": '"', "»": '"', "‘": "'", "’": "'",
+         "—": "-", "–": "-", "…": "..."}
+corpus = Corpus(
+    documents=[
+        Document(id=d.id, text=d.text.translate(str.maketrans(marks)), metadata=d.metadata)
+        for d in corpus.documents
+    ],
+    language=corpus.language,
+)
+```
 
 #### ReadabilityExtractor
 `ReadabilityExtractor(indices=None, language=None)`
