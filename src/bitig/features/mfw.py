@@ -8,6 +8,7 @@ DependencyBigramExtractor, which tokenise via spaCy.
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections import Counter
 from typing import Literal, get_args
 
@@ -23,7 +24,8 @@ _WORD_RE = re.compile(r"[^\W\d_]+", flags=re.UNICODE)
 
 
 def _tokenise(text: str, lowercase: bool) -> list[str]:
-    tokens = _WORD_RE.findall(text)
+    # GeneralImposters, RollingDelta and the consensus tree call this on raw document text.
+    tokens = _WORD_RE.findall(unicodedata.normalize("NFC", text))
     return [fold_lower(t) for t in tokens] if lowercase else tokens
 
 

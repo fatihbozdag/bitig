@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import unicodedata
 from collections.abc import Iterable, Iterator, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import numpy as np
@@ -86,6 +87,22 @@ class Corpus:
         Missing values become None; use `filter` first if you want to exclude them.
         """
         return [d.metadata.get(field_name) for d in self.documents]
+
+    def to_nfc(self) -> Corpus:
+        """This corpus with every text in Unicode normal form C (composed accents).
+
+        Feature extractors read this form, so a text gives the same features whether its accents
+        are stored composed or decomposed. The stored texts and ``hash()`` stay as loaded.
+        """
+        return Corpus(
+            documents=[
+                d
+                if unicodedata.is_normalized("NFC", d.text)
+                else replace(d, text=unicodedata.normalize("NFC", d.text))
+                for d in self.documents
+            ],
+            language=self.language,
+        )
 
     def hash(self) -> str:
         """Stable, order-independent hash binding each text to its id and metadata.

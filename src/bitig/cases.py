@@ -436,9 +436,9 @@ class SealVerification:
 def _count_tokens(path: Path) -> int:
     """Display-only whitespace token count. The runner uses spaCy."""
     try:
-        text = path.read_text(encoding="utf-8")
+        text = path.read_text(encoding="utf-8-sig")
     except UnicodeDecodeError:
-        text = path.read_text(encoding="utf-8", errors="replace")
+        text = path.read_text(encoding="utf-8-sig", errors="replace")
     return len(text.split())
 
 
@@ -851,7 +851,8 @@ class Case:
         in the chain of custody: unregistered files under ``evidence/`` are
         never loaded, and a file altered since registration aborts the load.
         Each document carries ``role`` and, when registered, ``author`` /
-        ``year`` metadata. The document id is the file stem.
+        ``year`` metadata. The document id is the file stem. A leading
+        byte-order mark is not part of the text.
         """
         from bitig.corpus import Corpus, Document
 
@@ -882,7 +883,7 @@ class Case:
             if entry.year is not None:
                 metadata["year"] = entry.year
             try:
-                text = data.decode("utf-8")
+                text = data.decode("utf-8-sig")
             except UnicodeDecodeError as exc:
                 raise CaseError(
                     f"{entry.path} is not valid UTF-8 ({exc}); convert it to UTF-8 and "

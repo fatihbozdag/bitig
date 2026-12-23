@@ -86,7 +86,8 @@ function-word list for the corpus language (`en`, `tr`, `de`, `es`, `fr`) rather
 the k most frequent words of a reference corpus.
 
 **DV-MA** (*Distortion View — Multiple Asterisks*): each content-word character → `*`.
-Length-preserving — morphological habits (typical word lengths) remain visible.
+Length-preserving — morphological habits (typical word lengths) remain visible. Decomposed
+accents are composed first, so a word counts the same however its accents are stored.
 
 **DV-SA** (*Distortion View — Single Asterisk*): each content word → single `*`.
 Aggressive; only function-word and punctuation pattern survives.
@@ -103,14 +104,18 @@ fm = MFWExtractor(n=200, scale="zscore").fit_transform(distorted)
 
 ### Contractions
 
-Both `_TOKEN_RE` and the bundled function-word list preserve common English contractions
-(`don't`, `it's`, `we'll`, `they've`, …) verbatim. `o'clock` and other apostrophised
+Common English contractions (`don't`, `it's`, `we'll`, `they've`, …) are on the bundled
+function-word list and stay verbatim. `o'clock` and other apostrophised
 content words are masked as a single contiguous string (e.g., `*******`) rather than
 split into fragments.
 
-Only the straight apostrophe (`'`) is recognised. A contraction written with the typographic
-apostrophe (`’`, U+2019) is partly masked: `don’t` becomes `***’*` in DV-MA. Replace `’` with
-`'` in all documents before distortion.
+French elided function words (`l'`, `d'`, `qu'`, `jusqu'`, …) stay in clear and the word after
+them is treated on its own, as in `FunctionWordExtractor`: `l'homme qu'il a vu` becomes
+`l'***** qu'il a **` in DV-MA.
+
+The straight (`'`) and the typographic apostrophe (`’`, U+2019) are recognised alike, and the
+output keeps the one in the text. Character n-grams of the output therefore still tell the two
+apart. If your texts mix them for editorial reasons, replace `’` with `'` in all of them first.
 
 ### Custom function-word list
 

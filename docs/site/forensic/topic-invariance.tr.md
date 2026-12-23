@@ -56,7 +56,7 @@ fm = extractor.fit_transform(corpus)
 
 Her ikisi de Stamatatos (2017)'den gelir. bitig makaleden iki noktada ayrılır: rakamlar olduğu gibi bırakılır (makale bunları `#` ile maskeler) ve korunan sözcükler, bir referans derlemin en sık k sözcüğü yerine derlem dili (`en`, `tr`, `de`, `es`, `fr`) için yerleşik bir işlev-sözcük listesidir.
 
-**DV-MA** (*Bozunum Görünümü — Çoklu Yıldız*): her içerik-sözcük karakteri → `*`. Uzunluk korunur — morfolojik alışkanlıklar (tipik sözcük uzunlukları) görünür kalır.
+**DV-MA** (*Bozunum Görünümü — Çoklu Yıldız*): her içerik-sözcük karakteri → `*`. Uzunluk korunur — morfolojik alışkanlıklar (tipik sözcük uzunlukları) görünür kalır. Ayrık (decomposed) aksanlar önce birleştirilir; böylece bir sözcük, aksanları nasıl saklanmış olursa olsun aynı sayılır.
 
 **DV-SA** (*Bozunum Görünümü — Tek Yıldız*): her içerik sözcüğü → tek `*`. Agresif; yalnızca işlev-sözcük ve noktalama deseni hayatta kalır.
 
@@ -72,9 +72,11 @@ fm = MFWExtractor(n=200, scale="zscore").fit_transform(distorted)
 
 ### Kısaltmalar
 
-`_TOKEN_RE` ve yerleşik işlev-sözcük listesi, yaygın İngilizce kısaltmaları (`don't`, `it's`, `we'll`, `they've`, …) olduğu gibi korur. `o'clock` ve kesme işareti içeren diğer içerik sözcükleri, parçalara ayrılmak yerine tek bir bitişik dize olarak maskelenir (ör., `*******`).
+Yaygın İngilizce kısaltmalar (`don't`, `it's`, `we'll`, `they've`, …) yerleşik işlev-sözcük listesindedir ve olduğu gibi kalır. `o'clock` ve kesme işareti içeren diğer içerik sözcükleri, parçalara ayrılmak yerine tek bir bitişik dize olarak maskelenir (ör., `*******`).
 
-Yalnızca düz kesme işareti (`'`) tanınır. Tipografik kesme işaretiyle (`’`, U+2019) yazılmış bir kısaltma kısmen maskelenir: `don’t`, DV-MA modunda `***’*` olur. Bozunumdan önce tüm belgelerde `’` yerine `'` koyun.
+Fransızcada ünlüsü düşmüş işlev sözcükleri (`l'`, `d'`, `qu'`, `jusqu'`, …) açıkta kalır ve ardından gelen sözcük, `FunctionWordExtractor`'da olduğu gibi ayrı ele alınır: `l'homme qu'il a vu`, DV-MA modunda `l'***** qu'il a **` olur.
+
+Düz (`'`) ve tipografik (`’`, U+2019) kesme işareti aynı biçimde tanınır; çıktı, metindeki işareti korur. Bu nedenle çıktının karakter n-gramları ikisini yine ayırt eder. Metinleriniz bunları yayıma hazırlama nedeniyle karışık kullanıyorsa önce hepsinde `’` yerine `'` koyun.
 
 ### Özel işlev-sözcük listesi
 

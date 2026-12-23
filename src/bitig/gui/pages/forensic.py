@@ -243,7 +243,7 @@ def forensic_page() -> None:
                 # Wrap the questioned .txt in a one-document corpus by staging
                 # its parent dir is not safe; construct via load_corpus on the
                 # parent and filter — simpler to just read the text and pass it.
-                q_text = questioned_path.read_text(encoding="utf-8")
+                q_text = questioned_path.read_text(encoding="utf-8-sig")
 
                 if distortion_switch.value:
                     known = await io_bound(distort_corpus, known, mode=distortion_mode_select.value)
