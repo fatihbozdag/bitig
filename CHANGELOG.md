@@ -89,8 +89,9 @@ The sections after it list further result changes, marked **[results]**.
   (`load_corpus`, Cases, the questioned text on the GUI Forensic page). It appeared in character
   n-grams and stuck to the first word read by the parser. Corpus hashes of corpora with such files
   change. Distances with character trigrams moved by at most 0.2% in a test on 18 French texts.
-- Existing Cases, signed ones and forks included, still open and verify. A new run or fork of a Case
-  with decomposed or byte-order-marked evidence can give other results than the signed run.
+- The two changes above do not affect the custody checks or seals of existing Cases (seals made by
+  0.3.1 and earlier fail for another reason, see *Forensic Lab*). A new run or fork of a Case with
+  decomposed or byte-order-marked evidence can give other results than the signed run.
 - **[results]** Text distortion recognises the typographic apostrophe like the straight one, so
   `don’t` stays in clear; it became `***’*`. The output keeps the apostrophe of the text.
 - **[results]** Text distortion keeps French elided function words (`l'`, `d'`, `qu'`, `jusqu'` and
