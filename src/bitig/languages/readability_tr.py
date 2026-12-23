@@ -12,6 +12,7 @@ circumflex vowels {â, î, û} of older and loan spellings, and their uppercase 
 from __future__ import annotations
 
 import re
+import unicodedata
 from math import sqrt
 
 _TURKISH_VOWELS = set("aeıioöuüâîûAEIİOÖUÜÂÎÛ")
@@ -21,11 +22,13 @@ _SENTENCE_RE = re.compile(r"[.!?…]+")
 
 def count_syllables_tr(word: str) -> int:
     """Count Turkish syllables in a single word (= number of vowels)."""
-    return sum(1 for c in word if c in _TURKISH_VOWELS)
+    normalized = unicodedata.normalize("NFC", word)
+    return sum(1 for c in normalized if c in _TURKISH_VOWELS)
 
 
 def _words(text: str) -> list[str]:
-    return _WORD_RE.findall(text)
+    normalized = unicodedata.normalize("NFC", text)
+    return _WORD_RE.findall(normalized)
 
 
 def _sentence_count(text: str) -> int:
