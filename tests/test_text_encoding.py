@@ -23,6 +23,8 @@ from bitig import (
 from bitig.cases import Case
 from bitig.corpus import Corpus, Document
 from bitig.features.base import BaseFeatureExtractor
+from bitig.features.dependency import DependencyBigramExtractor
+from bitig.features.pos import PosNgramExtractor
 from bitig.forensic import CategorizedCharNgramExtractor, distort_corpus, distort_text
 from bitig.io import load_corpus
 
@@ -166,6 +168,25 @@ def test_load_corpus_drops_one_byte_order_mark(tmp_path: Path) -> None:
     (tmp_path / "c.txt").write_text("Hi one", encoding="utf-8")
     texts = [d.text for d in load_corpus(tmp_path)]
     assert texts == ["Hi one", "\ufeffHi\ufeff two", "Hi one"]
+
+
+@pytest.mark.spacy
+def test_parser_features_ignore_the_byte_order_mark(tmp_path: Path) -> None:
+    """The parser kept the mark in the first word and could tag and attach it differently."""
+    texts = {"a": "The cat sat on the mat.", "b": "Dogs bark at night."}
+    matrices = []
+    for encoding in ("utf-8", "utf-8-sig"):
+        folder = tmp_path / encoding
+        folder.mkdir()
+        for name, text in texts.items():
+            (folder / f"{name}.txt").write_text(text, encoding=encoding)
+        corpus = load_corpus(folder)
+        for extractor in (PosNgramExtractor, DependencyBigramExtractor):
+            ex = extractor(spacy_model="en_core_web_sm", cache_dir=tmp_path / "cache")
+            matrices.append(ex.fit_transform(corpus))
+    for plain, marked in zip(matrices[:2], matrices[2:], strict=True):
+        assert marked.feature_names == plain.feature_names
+        np.testing.assert_array_equal(marked.X, plain.X)
 
 
 def test_case_corpus_drops_the_mark_and_keeps_custody(tmp_path: Path) -> None:
