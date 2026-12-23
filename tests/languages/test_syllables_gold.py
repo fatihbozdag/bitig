@@ -2,10 +2,12 @@
 
 The gold counts are standard syllabifications (German: orthographic = spoken
 syllables; French: spoken syllables, mute final -e not counted), assembled for
-this test. Known failures are listed so the accuracy figure stays honest.
+this test. The French words with aî, oî, iè and ié follow Lexique 3.83 (lexique.org). Known failures are listed so the accuracy figure stays honest.
 """
 
 from __future__ import annotations
+
+import unicodedata
 
 import pytest
 
@@ -29,6 +31,8 @@ DE_GOLD = {
     "Party": 2, "Familie": 4, "Linie": 3, "Studie": 3, "Museum": 3, "Mutter": 2, "Vater": 2,
     "Bruder": 2, "Schwester": 2, "Großmutter": 3, "Apfel": 2, "Banane": 3, "Kartoffel": 3,
     "Gemüse": 3, "Frühstück": 2, "Abendessen": 4,
+    "Quelle": 2, "bequem": 2, "Qualität": 3, "Quadrat": 2, "quer": 1, "überqueren": 4,
+    "Qual": 1, "Quark": 1, "Aquarium": 4, "Quittung": 2,
 }  # fmt: skip
 DE_KNOWN_MISSES = {"Familie", "Linie", "Studie", "Museum"}  # -ie + vowel, e-u hiatus
 
@@ -49,8 +53,21 @@ FR_GOLD = {
     "gare": 1, "guide": 1, "orange": 2, "jardin": 2, "cheval": 2, "animal": 3, "hôpital": 3,
     "téléphone": 3, "ordinateur": 4, "facile": 2, "difficile": 3, "possible": 2,
     "important": 3, "bonheur": 2, "chocolat": 3,
+    # aî, oî
+    "maître": 1, "maîtresse": 2, "connaître": 2, "paraît": 2, "naître": 1, "aîné": 2,
+    "chaîne": 1, "fraîche": 1, "boîte": 1, "cloître": 1, "croître": 1, "naîtrions": 3,
+    # iè, ié: one syllable, also where verse and dictionaries that split hiatus count two
+    "première": 2, "dernière": 2, "manière": 2, "derrière": 2, "lumière": 2, "guerrière": 2,
+    "pièce": 1, "siècle": 1, "fièvre": 1, "tiède": 1, "inquiète": 2, "moitié": 2,
+    "amitié": 3, "pitié": 2, "étudié": 3, "société": 3, "variété": 3, "inquiétude": 3,
+    # iè, ié after consonant + r/l: two syllables
+    "prière": 2, "ouvrière": 3, "quatrième": 3, "brièvement": 4, "oublié": 3, "crié": 2,
+    "plié": 2, "propriété": 4, "propriétaire": 4,
+    # finer spellings the counter does not cover
+    "ouvrier": 3, "voyage": 2, "yeux": 1,
 }  # fmt: skip
-FR_KNOWN_MISSES = {"parlent", "client"}  # verb -ent, i-e hiatus
+# verb -ent; ie and io in two syllables; y between vowels; yeux
+FR_KNOWN_MISSES = {"parlent", "client", "ouvrier", "naîtrions", "voyage", "yeux"}
 
 
 @pytest.mark.parametrize(
@@ -71,3 +88,9 @@ def test_words_pyphen_undercounted_are_now_right() -> None:
         assert count_syllables_de(word) == 2, word
     for word in ("ami", "élan", "idée", "école"):
         assert count_syllables_fr(word) == 2, word
+
+
+def test_decomposed_accents_do_not_change_the_count() -> None:
+    for count, gold in ((count_syllables_de, DE_GOLD), (count_syllables_fr, FR_GOLD)):
+        for word in gold:
+            assert count(unicodedata.normalize("NFD", word)) == count(word), word

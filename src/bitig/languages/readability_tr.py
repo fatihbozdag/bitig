@@ -11,27 +11,17 @@ circumflex vowels {â, î, û} of older and loan spellings, and their uppercase 
 
 from __future__ import annotations
 
-import re
+import unicodedata
 from math import sqrt
 
+from bitig.languages._readability import count_sentences, split_words
+
 _TURKISH_VOWELS = set("aeıioöuüâîûAEIİOÖUÜÂÎÛ")
-_WORD_RE = re.compile(r"[^\W\d_]+", flags=re.UNICODE)
-_SENTENCE_RE = re.compile(r"[.!?…]+")
 
 
 def count_syllables_tr(word: str) -> int:
     """Count Turkish syllables in a single word (= number of vowels)."""
-    return sum(1 for c in word if c in _TURKISH_VOWELS)
-
-
-def _words(text: str) -> list[str]:
-    return _WORD_RE.findall(text)
-
-
-def _sentence_count(text: str) -> int:
-    # Count non-empty splits.
-    parts = [p for p in _SENTENCE_RE.split(text) if p.strip()]
-    return max(1, len(parts))
+    return sum(1 for c in unicodedata.normalize("NFC", word) if c in _TURKISH_VOWELS)
 
 
 def atesman(text: str) -> float:
@@ -41,12 +31,12 @@ def atesman(text: str) -> float:
 
     Higher = easier. Plausible range ~0-110 for typical Turkish prose.
     """
-    words = _words(text)
+    words = split_words(text)
     if not words:
         return 0.0
     n_words = len(words)
     n_syllables = sum(count_syllables_tr(w) for w in words)
-    n_sentences = _sentence_count(text)
+    n_sentences = count_sentences(text)
     return 198.825 - 40.175 * (n_syllables / n_words) - 2.610 * (n_words / n_sentences)
 
 
@@ -59,11 +49,11 @@ def bezirci_yilmaz(text: str) -> float:
     with six or more syllables (the paper's H3 to H6, eq. 9). The paper reads the score as a
     school grade; its average text scores about 9. Higher = harder to read.
     """
-    words = _words(text)
+    words = split_words(text)
     if not words:
         return 0.0
     n_words = len(words)
-    n_sentences = _sentence_count(text)
+    n_sentences = count_sentences(text)
 
     counts = {3: 0, 4: 0, 5: 0, 6: 0}
     for w in words:

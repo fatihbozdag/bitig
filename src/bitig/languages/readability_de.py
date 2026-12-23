@@ -10,21 +10,8 @@ dictionaries undercount them.
 
 from __future__ import annotations
 
-import re
-
+from bitig.languages._readability import count_sentences, split_words
 from bitig.languages._syllables import count_syllables_de
-
-_WORD_RE = re.compile(r"[^\W\d_]+", flags=re.UNICODE)
-_SENTENCE_RE = re.compile(r"[.!?…]+")
-
-
-def _words(text: str) -> list[str]:
-    return _WORD_RE.findall(text)
-
-
-def _sentence_count(text: str) -> int:
-    parts = [p for p in _SENTENCE_RE.split(text) if p.strip()]
-    return max(1, len(parts))
 
 
 def flesch_amstad(text: str) -> float:
@@ -32,11 +19,11 @@ def flesch_amstad(text: str) -> float:
 
     ASL = avg sentence length (words); ASW = avg syllables per word. Higher = easier.
     """
-    words = _words(text)
+    words = split_words(text)
     if not words:
         return 0.0
     n_words = len(words)
-    n_sentences = _sentence_count(text)
+    n_sentences = count_sentences(text)
     n_syllables = sum(count_syllables_de(w) for w in words)
     asl = n_words / n_sentences
     asw = n_syllables / n_words
@@ -54,11 +41,11 @@ def wiener_sachtextformel(text: str) -> float:
 
     Result is a school-grade (roughly 4-15); higher = harder.
     """
-    words = _words(text)
+    words = split_words(text)
     if not words:
         return 0.0
     n_words = len(words)
-    n_sentences = _sentence_count(text)
+    n_sentences = count_sentences(text)
     sl = n_words / n_sentences
 
     n_ms = sum(1 for w in words if count_syllables_de(w) >= 3)

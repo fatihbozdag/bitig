@@ -105,7 +105,8 @@ fine-grained tags (`token.tag_`). Any other `tagset` is an error.
 (head-lemma, dependency-relation, child-lemma) triples from the parser.
 *Don't use when:* your parser is a bottleneck; dependency parsing is the slowest
 step in the spaCy pipeline and you may be able to substitute POS n-grams.
-*Expect:* dense count matrix over `head|dep|child` lemma triples.
+*Expect:* dense count matrix over `head|dep|child` lemma triples. The root of a sentence has no
+head and adds no triple.
 
 #### FunctionWordExtractor
 `FunctionWordExtractor(wordlist=None, language=None, scale="none")`
@@ -117,7 +118,10 @@ per-language word list won't apply.
 *Expect:* `(n_docs, |wordlist|)` matrix of raw counts by default; `scale="zscore"`
 z-scores relative frequencies (`count / document token count`), `"l1"` / `"l2"`
 normalise the rows. The word list comes from the bundled list for `language` (or the
-corpus language) unless you pass `wordlist` (see [Languages](languages.md)).
+corpus language) unless you pass `wordlist` (see [Languages](languages.md)). A word directly
+before a closing single quotation mark (`'I know what it is'`) is counted, unless the quotation
+contains a double quotation mark, another loose apostrophe (`goin'`) or a paragraph break. In English
+the clipped words `an'` (*and*) and `a'` (*have*) are never counted as `an` and `a`.
 
 #### PunctuationExtractor
 `PunctuationExtractor()`

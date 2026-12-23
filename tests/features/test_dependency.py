@@ -29,3 +29,10 @@ def test_dependency_bigram_counts_are_integers(tmp_path: Path) -> None:
     fm = ex.fit_transform(_corpus("A dog barked. A dog ran."))
     # Integer-valued counts (stored as float by convention).
     assert (fm.X == fm.X.astype(int)).all()  # noqa: SIM300
+
+
+def test_sentence_roots_are_not_dependency_bigrams(tmp_path: Path) -> None:
+    ex = DependencyBigramExtractor(spacy_model=_NLP_MODEL, cache_dir=tmp_path)
+    fm = ex.fit_transform(_corpus("Dogs bark loudly. The cats sleep."))
+    assert fm.feature_names
+    assert not [f for f in fm.feature_names if "|ROOT|" in f]
