@@ -66,7 +66,8 @@ def count_syllables_fr(word: str) -> int:
     syllable (pièce, moitié), but two after consonant + r/l (prière, oublié). Known
     limits: verb endings in *-ent* (parlent) are counted; *ie* and *io* in two syllables
     (client, ouvrier, naîtrions), *-ille* after *eu*, *ou* or *ie* (feuille, vieille),
-    *y* between vowels (voyage), *yeux* and *août* are counted wrongly.
+    *-euil*, *-ueil* and *œil* (fauteuil, accueil), *y* between vowels (voyage), *yeux*
+    and *août* are counted wrongly.
     """
     w = unicodedata.normalize("NFC", word).lower().replace(_RSQUO, "'")
     if not w:

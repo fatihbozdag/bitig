@@ -119,9 +119,9 @@ per-language word list won't apply.
 z-scores relative frequencies (`count / document token count`), `"l1"` / `"l2"`
 normalise the rows. The word list comes from the bundled list for `language` (or the
 corpus language) unless you pass `wordlist` (see [Languages](languages.md)). A word directly
-before a closing single quotation mark (`'I know what it is'`) is counted. Clipped words such as
-`an'` (*and*) are not counted as `an`, except where another apostrophe before them (`'em … an'`)
-looks like an opening quotation mark.
+before a closing single quotation mark (`'I know what it is'`) is counted, unless the quotation
+contains a double quotation mark, another loose apostrophe (`goin'`) or a paragraph break. In English
+the clipped words `an'` (*and*) and `a'` (*have*) are never counted as `an` and `a`.
 
 #### PunctuationExtractor
 `PunctuationExtractor()`

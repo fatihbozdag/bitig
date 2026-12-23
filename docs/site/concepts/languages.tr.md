@@ -91,7 +91,8 @@ içindeki *u* okunmaz. Fransızcada söylenen heceler sayılır: sondaki *-e* ok
 hecedir (*pièce*; *société* üç hecelidir), ancak ünsüz + *r* ya da *l* ardından iki hecedir
 (*prière*, *oublié*). Şu Fransızca yazımlar bir hece hatayla sayılır: iki heceli *ie* ve *io*
 (*client*, *ouvrier*, *naîtrions*), *-ent* eylem ekleri, *eu*, *ou* ya da *ie* ardından *-ille*
-(*feuille*, *vieille*), ünlüler arasındaki *y* (*voyage*), *yeux* ve *août*.
+(*feuille*, *vieille*), *-euil*, *-ueil* ve *œil* (*fauteuil*, *accueil*), ünlüler
+arasındaki *y* (*voyage*), *yeux* ve *août*.
 İngilizce indeksler `textstat` kütüphanesinden gelir ve bitig'in kendiliğinden hiçbir zaman
 indirmediği NLTK cmudict sözlüğünü gerektirir (`python -m nltk.downloader cmudict`).
 

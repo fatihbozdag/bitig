@@ -104,6 +104,8 @@ def test_function_word_before_a_closing_single_quote_is_counted(text: str) -> No
 def test_clipped_dialect_words_are_not_closing_quotes() -> None:
     # an' is "and", not the article.
     assert "an" not in _en_counts("Tim an' his boys took 'em home. \"Go on,\" an' they went.")
+    assert "an" not in _en_counts("I took 'em to the tailor, an' he laughed.")
+    assert "a" not in _en_counts("You should 'most a' seen it.")
     assert "an" not in _en_counts("\u201cTake \u2019em,\u201d said Tim, an\u2019 left.")
 
 
@@ -112,3 +114,29 @@ def test_elided_forms_before_a_quotation_are_kept() -> None:
     row = FunctionWordExtractor().fit_transform(c).as_dataframe().loc["d0"]
     assert row["qu'"] == 1
     assert row["il"] == 2
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "`I know what it is' he said",
+        "\u201aI know what it is\u2019 he said",
+        "He said '...what it is' again",
+        "He said '\u2014what it is' again",
+        "He said _'what it is'_ again",
+    ],
+)
+def test_function_word_before_a_closing_single_quote_other_openings(text: str) -> None:
+    assert _en_counts(text)["is"] == 1
+
+
+@pytest.mark.parametrize(
+    ("language", "text", "word"),
+    [("de", "Er rief 'Fang an' und ging.", "an"), ("fr", "Il dit 'il y en a' ici.", "a")],
+)
+def test_an_and_a_before_a_closing_quote_count_outside_english(
+    language: str, text: str, word: str
+) -> None:
+    c = Corpus(documents=[Document(id="d0", text=text)], language=language)
+    row = FunctionWordExtractor().fit_transform(c).as_dataframe().loc["d0"]
+    assert row[word] == 1

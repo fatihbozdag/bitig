@@ -21,21 +21,30 @@ _RSQUO = "\u2019"  # typographic apostrophe, normalised to "'"
 _WORD_RE = re.compile(r"[^\W\d_]+(?:'[^\W\d_]+)*'?", flags=re.UNICODE)
 # A single-quoted passage whose closing mark follows a word directly. It needs an opening mark
 # and, within the paragraph, no other loose apostrophe or double quote in between, so that
-# clipped words such as an' (and) are mostly left alone.
+# clipped words are mostly left alone. "_" marks italics in plain-text editions.
+_NOT_QUOTE = rf"[^'`\u2018\u201a{_RSQUO}\"\u201c\u201d]"
 _QUOTED_RE = re.compile(
-    rf"(?<!\w)['\u2018](\w(?:(?!\n\s*\n)[^'\u2018{_RSQUO}\"\u201c\u201d]|(?<=\w)['{_RSQUO}](?=\w))*)"
-    rf"(?<=\w)['{_RSQUO}](?!\w)"
+    rf"(?<![^\W_])['`\u2018\u201a]((?:(?![\w\s]){_NOT_QUOTE})*"
+    rf"\w(?:(?!\n\s*\n){_NOT_QUOTE}|(?<=\w)['{_RSQUO}](?=\w))*)"
+    rf"(?<=[^\W_])['{_RSQUO}](?![^\W_])"
 )
+# English an' (and) and a' (have, all) are clipped words, not articles before a closing quote.
+_CLIPPED_EN_RE = re.compile(r"\ban?$")
 
 
-def _tokens(text: str, index: dict[str, int]) -> list[str]:
+def _tokens(text: str, index: dict[str, int], language: str = "en") -> list[str]:
     """Lower-cased tokens to match against the word list.
 
     A token like ``l'homme`` yields its elided prefix ``l'`` when that is a
     listed function word, plus ``homme``; ``don't`` stays one token.
     """
+
+    def unquote(m: re.Match[str]) -> str:
+        clipped = language == "en" and _CLIPPED_EN_RE.search(m[1])
+        return m[0] if clipped else f" {m[1]} "
+
     out: list[str] = []
-    for raw in _WORD_RE.findall(_QUOTED_RE.sub(r" \1 ", fold_lower(text)).replace(_RSQUO, "'")):
+    for raw in _WORD_RE.findall(_QUOTED_RE.sub(unquote, fold_lower(text)).replace(_RSQUO, "'")):
         if raw in index or "'" not in raw:
             out.append(raw)
             continue
@@ -43,7 +52,7 @@ def _tokens(text: str, index: dict[str, int]) -> list[str]:
         if head + "'" in index:
             out.append(head + "'")
             if rest:
-                out.extend(_tokens(rest, index))
+                out.extend(_tokens(rest, index, language))
         else:
             out.append(raw)
     return out
@@ -114,10 +123,11 @@ class FunctionWordExtractor(BaseFeatureExtractor):
     def _counts(self, corpus: Corpus) -> tuple[np.ndarray, np.ndarray]:
         """(function-word counts, total word tokens) per document."""
         index = {fold_lower(w): i for i, w in enumerate(self._words)}
+        language = (self.language or corpus.language).lower()
         X = np.zeros((len(corpus), len(self._words)), dtype=float)  # noqa: N806
         lengths = np.zeros(len(corpus), dtype=float)
         for row, doc in enumerate(corpus.documents):
-            toks = _tokens(doc.text, index)
+            toks = _tokens(doc.text, index, language)
             lengths[row] = len(toks)
             for tok in toks:
                 j = index.get(tok)

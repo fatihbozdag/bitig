@@ -119,10 +119,10 @@ as hyphenation points, which undercount words such as *Abend* or *école*. The *
 silent. French counts are spoken syllables: a final *-e* is mute, and *iè* and *ié* are one syllable
 (*pièce*, *société* has three) except after a consonant + *r* or *l* (*prière*, *oublié*). These
 French spellings are miscounted by one: *ie* and *io* in two syllables (*client*, *ouvrier*,
-*naîtrions*), verb endings in *-ent*, *-ille* after *eu*, *ou* or *ie* (*feuille*, *vieille*), *y*
-between vowels (*voyage*), *yeux* and *août*. English indices
-come from `textstat` and need NLTK's cmudict, which bitig never downloads on its own
-(`python -m nltk.downloader cmudict`).
+*naîtrions*), verb endings in *-ent*, *-ille* after *eu*, *ou* or *ie* (*feuille*, *vieille*),
+*-euil*, *-ueil* and *œil* (*fauteuil*, *accueil*), *y* between vowels (*voyage*), *yeux* and
+*août*. English indices come from `textstat` and need NLTK's cmudict, which bitig never downloads
+on its own (`python -m nltk.downloader cmudict`).
 
 Spanish syllables follow the spelling rules: vowels in hiatus count separately (*día*, *país*,
 *leer* have two), the *u* of *que, qui, gue, gui* is silent, and *y* counts as a vowel unless one

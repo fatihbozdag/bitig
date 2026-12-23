@@ -125,9 +125,9 @@ karıştırıyorsa — dile özgü sözcük listesi uygulanmaz.
 `scale="zscore"` göreli frekansları (`sayım / belgedeki toplam sözcük sayısı`) z-puanlar,
 `"l1"` / `"l2"` satırları normalize eder. `wordlist` verilmezse sözcük listesi `language`
 (ya da derlem dili) için paketlenmiş listeden gelir (bkz. [Languages](languages.md)). Kapanan tek
-tırnaktan hemen önceki sözcük (`'I know what it is'`) sayılır. `an'` (*and*) gibi kısaltılmış
-sözcükler `an` olarak sayılmaz; ancak önlerindeki başka bir kesme işareti (`'em … an'`) açılış
-tırnağına benziyorsa sayılabilir.
+tırnaktan hemen önceki sözcük (`'I know what it is'`) sayılır; alıntının içinde çift tırnak,
+sözcük sonunda başka bir kesme işareti (`goin'`) ya da paragraf sonu varsa sayılmaz.
+İngilizcede kısaltılmış `an'` (*and*) ve `a'` (*have*) hiçbir zaman `an` ve `a` olarak sayılmaz.
 
 #### PunctuationExtractor
 `PunctuationExtractor()`
