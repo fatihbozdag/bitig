@@ -32,23 +32,31 @@ Stamatatos, E. (2017). Authorship attribution using text distortion. Proceedings
 from __future__ import annotations
 
 import re
+import unicodedata
 from typing import Literal
 
 from bitig.corpus import Corpus, Document
-from bitig.features.function_words import _load_bundled_list
+from bitig.features.function_words import _RSQUO, _load_bundled_list
 from bitig.plumbing.textnorm import fold_lower
 
 DistortionMode = Literal["dv_ma", "dv_sa"]
 
-# Match a "word" — a letter sequence, optionally followed by an apostrophe and another
-# letter sequence, repeated any number of times. Keeps contractions intact: "don't", "you're",
-# "it's", "let's", "we'll", "they've", "o'clock" all match as single tokens so the
-# function-word lookup can preserve them verbatim.
-_TOKEN_RE = re.compile(r"[^\W\d_]+(?:'[^\W\d_]+)*", flags=re.UNICODE)
+# Match a "word" — a letter sequence, optionally followed by an apostrophe (' or \u2019) and
+# another letter sequence, repeated any number of times. Keeps contractions intact: "don't",
+# "you're", "it's", "let's", "we'll", "they've", "o'clock" all match as single tokens so the
+# function-word lookup can preserve them verbatim. A trailing apostrophe is included for the
+# elided forms on the French list ("l'", "qu'").
+_APOSTROPHE_RE = re.compile("['\u2019]")
+_TOKEN_RE = re.compile(r"[^\W\d_]+(?:['\u2019][^\W\d_]+)*['\u2019]?", flags=re.UNICODE)
+
+
+def _key(word: str) -> str:
+    """Lookup form of ``word``: lower case, with the typographic apostrophe as "'"."""
+    return fold_lower(word).replace(_RSQUO, "'")
 
 
 def _load_bundled_function_words(language: str = "en") -> frozenset[str]:
-    return frozenset(fold_lower(w) for w in _load_bundled_list(language))
+    return frozenset(_key(w) for w in _load_bundled_list(language))
 
 
 def _ensure_function_words(
@@ -57,7 +65,7 @@ def _ensure_function_words(
 ) -> frozenset[str]:
     if function_words is None:
         return _load_bundled_function_words(language)
-    return frozenset(fold_lower(w) for w in function_words)
+    return frozenset(_key(w) for w in function_words)
 
 
 def distort_text(
@@ -85,22 +93,27 @@ def distort_text(
     Returns
     -------
     str
-        The distorted text — identical length to the input for DV-MA, shorter for DV-SA.
-        All non-word characters (spaces, punctuation, digits) are preserved.
+        The distorted text — for DV-MA as long as the input in Unicode normal form C (composed
+        accents), shorter for DV-SA. All non-word characters (spaces, punctuation, digits) are
+        preserved, and so are the apostrophes of the words kept.
     """
     if mode not in ("dv_ma", "dv_sa"):
         raise ValueError(f"unknown distortion mode {mode!r}; expected dv_ma or dv_sa")
     fw = _ensure_function_words(function_words, language)
 
-    def _replace(match: re.Match[str]) -> str:
-        word = match.group(0)
-        if fold_lower(word) in fw:
+    def _mask(word: str) -> str:
+        if _key(word) in fw:
             return word
-        if mode == "dv_ma":
-            return "*" * len(word)
-        return "*"
+        if word[-1] in ("'", _RSQUO):  # a closing quote, not part of the word
+            return _mask(word[:-1]) + word[-1]
+        # An elided function word before a content word ("l'homme"), as FunctionWordExtractor
+        # splits it.
+        mark = _APOSTROPHE_RE.search(word)
+        if mark and _key(word[: mark.end()]) in fw:
+            return word[: mark.end()] + _mask(word[mark.end() :])
+        return "*" * len(word) if mode == "dv_ma" else "*"
 
-    return _TOKEN_RE.sub(_replace, text)
+    return _TOKEN_RE.sub(lambda m: _mask(m.group(0)), unicodedata.normalize("NFC", text))
 
 
 def distort_corpus(

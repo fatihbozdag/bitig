@@ -31,6 +31,8 @@ corpus = load_corpus("corpus/", metadata="corpus/metadata.tsv", strict=True)
 
 Diğer hücreleri boş olan bir satır yine satır sayılır; başlıktan fazla hücresi olan bir satır hata verir. Dosya, Excel ve Notepad'in yazdığı gibi bir bayt sırası işaretiyle (BOM) başlayabilir.
 
+Metin dosyaları, `encoding=` başka bir şey belirtmedikçe UTF-8 olarak okunur. Dosyanın başındaki bayt sırası işareti metnin parçası değildir.
+
 ### Programatik olarak
 
 ```python
@@ -68,6 +70,8 @@ grouped = corpus.groupby("author")
 ## Özetleme
 
 `Corpus.hash()`, sıralanmış `(belge kimliği, metin özeti, üst veri özeti)` üçlülerinden ve dilden türetilen kararlı bir SHA-256 özeti üretir; böylece her metin kendi kimliğine ve etiketlerine bağlanır: iki belgenin metinlerini yer değiştirmek özeti değiştirir. Bu özet, her `Provenance` kaydına eklenir; böylece aynı derlemle çalışan iki çalışma, dosya sistemi yolundan, çalışma zamanından veya giriş dizinindeki belge sıralamasından bağımsız olarak aynı özeti paylaşır.
+
+Özet, her metni yüklendiği haliyle kapsar. Aksanlı harfler birleşik (NFC, tek karakter) ya da ayrık (NFD, harf ve birleşen işaret; macOS veya PDF araçlarından gelen dosyalarda yaygındır) saklanabilir. İki biçimin özeti farklıdır, ancak tüm öznitelik çıkarıcılar ve bozunum birleşik biçimi okur; bu yüzden aynı öznitelikleri verirler. `Corpus.to_nfc()` derlemi bu biçimde döndürür.
 
 `Provenance.corpus_hash_scheme`, değeri hangi özetleme şemasının ürettiğini kaydeder. Şema 2 (bitig 0.3.2 ve sonrası), metinleri ve kimlikleri birbirinden bağımsız iki liste olarak özetleyen ve onları birbirine bağlamayan şema 1'in yerini almıştır; farklı şemalardan gelen özetler karşılaştırılamaz.
 

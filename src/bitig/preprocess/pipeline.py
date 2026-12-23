@@ -156,8 +156,9 @@ class SpacyPipeline:
         _ = self.nlp
         # Looked up once: it queries installed package metadata.
         backend_version = self.backend_version
-        keys = [self._key(doc, backend_version) for doc in corpus.documents]
-        for i, (doc, key) in enumerate(zip(corpus.documents, keys, strict=True)):
+        documents = corpus.to_nfc().documents
+        keys = [self._key(doc, backend_version) for doc in documents]
+        for i, (doc, key) in enumerate(zip(documents, keys, strict=True)):
             cached = self.cache.get(key)
             spacy_doc = None
             if cached is not None:

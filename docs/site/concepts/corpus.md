@@ -35,6 +35,9 @@ corpus = load_corpus("corpus/", metadata="corpus/metadata.tsv", strict=True)
 A row whose other cells are blank still counts as a row; a row with more cells than the header is
 an error. The file may start with a byte-order mark, as Excel and Notepad write it.
 
+Text files are read as UTF-8 unless `encoding=` says otherwise. A byte-order mark at the start of a
+file is not part of the text.
+
 ### Programmatically
 
 ```python
@@ -77,6 +80,11 @@ metadata hash)` triples plus the language, so each text is bound to its id and l
 swapping two documents' texts changes the hash. This hash ends up on every `Provenance`
 record, so two studies with the same corpus share a hash regardless of filesystem path,
 run time, or document ordering in the input directory.
+
+The hash covers each text as loaded. Accented letters can be stored composed (NFC, one character)
+or decomposed (NFD, letter plus combining mark, common in files from macOS or PDF tools). The two
+forms hash differently, but every feature extractor and the distortion read the composed form, so
+they give the same features. `Corpus.to_nfc()` returns the corpus in that form.
 
 `Provenance.corpus_hash_scheme` records which hashing scheme produced the value. Scheme 2
 (bitig 0.3.2 and later) replaced scheme 1, which hashed texts and ids as two independent lists and

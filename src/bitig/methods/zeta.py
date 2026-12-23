@@ -11,6 +11,7 @@ where proportion_X(w) = (# documents in X containing w) / (# documents in X).
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections import Counter
 
 import pandas as pd
@@ -23,7 +24,7 @@ _WORD_RE = re.compile(r"[^\W\d_]+", flags=re.UNICODE)
 
 
 def _tokens(text: str) -> list[str]:
-    return [fold_lower(t) for t in _WORD_RE.findall(text)]
+    return [fold_lower(t) for t in _WORD_RE.findall(unicodedata.normalize("NFC", text))]
 
 
 class _ZetaBase:
