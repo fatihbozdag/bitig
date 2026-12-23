@@ -132,7 +132,7 @@ back to English. The `study.yaml` preview on the Method step shows the language 
 
 ## Walkthrough (CLI + Python)
 
-These commands were run as shown on bitig's development version. Nothing goes into
+These commands were run as shown on bitig 0.3.2. Nothing goes into
 `~/.bitig` because every command passes `--cases-dir cases`.
 
 **1. Make a tiny synthetic corpus.** It has two known authors and one questioned letter.

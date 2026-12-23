@@ -10,6 +10,7 @@ license: BSD-3-Clause
 url: "https://github.com/fatihbozdag/bitig"
 repository-code: "https://github.com/fatihbozdag/bitig"
 version: "0.3.2"
+date-released: "2026-12-23"
 abstract: >
   bitig is a Python package and command-line tool for computational stylometry.
   It covers authorship attribution, author-group comparison and related

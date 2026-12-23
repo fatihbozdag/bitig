@@ -142,7 +142,7 @@ ayarlanmışsa onu gösterir; çalıştırma dizinindeki `resolved_config.json` 
 
 ## Adım adım örnek (CLI + Python)
 
-Bu komutlar bitig'in geliştirme sürümünde gösterildiği gibi çalıştırıldı. Her komut
+Bu komutlar bitig 0.3.2 ile gösterildiği gibi çalıştırıldı. Her komut
 `--cases-dir cases` aldığı için `~/.bitig` altına hiçbir şey yazılmaz.
 
 **1. Küçük bir yapay derlem oluşturun.** İki bilinen yazarı ve bir sorgulanan mektubu

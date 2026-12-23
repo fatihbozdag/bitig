@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.2 (2026-10-26)
+## 0.3.2 (2026-12-23)
 
 Remediation of the 2026-09-26 audit (`design/audit-2026-09-26.md`) and of a follow-up audit in
 December 2026. Several changes alter numbers bitig produces or refuse inputs it used to accept;

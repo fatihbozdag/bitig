@@ -176,7 +176,7 @@ print(f"mean score (target trials): {scores[labels == 1].mean():.3f}")
 print(f"mean score (non-target):    {scores[labels == 0].mean():.3f}")
 ```
 
-Output on this synthetic setup (bitig's development version with numpy 2.5.3 and scikit-learn 1.10.0):
+Output on this synthetic setup (bitig 0.3.2 with numpy 2.5.3 and scikit-learn 1.10.0):
 
 ```
 Corpus: 80 documents from 40 authors
