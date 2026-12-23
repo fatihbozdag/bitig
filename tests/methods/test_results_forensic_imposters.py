@@ -119,3 +119,74 @@ def test_cosine_is_not_measured_from_the_largest_author(n_candidate: int, n_impo
         values = _run(corpus, base_delta="cosine").values
         scores += values["scores"].values()
     assert abs(np.mean(scores) - values["chance"]) < 0.15
+
+
+# Case: training texts of the impostor(s), given three different texts a, b, c by the candidate.
+_DUPLICATES = {
+    "one impostor": lambda a, b, c: [[a, b, c]],
+    "in another order": lambda a, b, c: [[b, c, a]],
+    "two impostors": lambda a, b, c: [[c, b, a], [b, a, c]],
+}
+
+
+def _duplicated(case: str, names: str) -> Corpus:
+    rng = np.random.default_rng(3)
+    texts = [_text(rng, _PROFILE, 600) for _ in range(3)]
+    docs = [
+        Document(id=f"{author}{i}", text=text, metadata={"author": author})
+        for author, own in zip(names, [texts, *_DUPLICATES[case](*texts)], strict=False)
+        for i, text in enumerate(own)
+    ]
+    docs.append(Document(id="Q1", text=_text(rng, _PROFILE, 600), metadata={}))
+    return Corpus(documents=docs)
+
+
+@pytest.mark.parametrize("base_delta", sorted(imposters.DELTA_VARIANTS))
+@pytest.mark.parametrize("case", _DUPLICATES)
+@pytest.mark.parametrize("names", ["ABC", "CAB"])
+def test_ties_go_to_the_impostors_whatever_the_names(
+    case: str, names: str, base_delta: str
+) -> None:
+    """An alphabetical tie-break gave 1.0 or 0.0; `cosine` also compared rounding noise."""
+    corpus = _duplicated(case, names)
+    values = _run(
+        corpus, target_ids=["Q1"], candidate=names[0], base_delta=base_delta, impostor_n=2
+    ).values
+    assert values["scores"] == {"Q1": 0.0}
+
+
+@pytest.mark.filterwarnings("ignore:general_imposters")
+@pytest.mark.parametrize("names", ["ABC", "CAB"])
+def test_ties_in_the_centred_cosine_path_go_to_the_impostors(names: str) -> None:
+    rng = np.random.default_rng(3)
+    text = _text(rng, _PROFILE, 600)
+    docs = [
+        Document(id=f"{author}{i}", text=text, metadata={"author": author})
+        for author, n in zip(names, (3, 7, 5), strict=True)
+        for i in range(n)
+    ]
+    docs.append(Document(id="Q1", text=_text(rng, _PROFILE, 600), metadata={}))
+    values = _run(
+        Corpus(documents=docs),
+        target_ids=["Q1"],
+        candidate=names[0],
+        base_delta="cosine",
+        impostor_n=2,
+    ).values
+    assert values["scores"] == {"Q1": 0.0}
+
+
+@pytest.mark.parametrize("base_delta", ["burrows", "cosine"])
+def test_renaming_the_candidate_does_not_change_ordinary_scores(base_delta: str) -> None:
+    corpus = _corpus(dict.fromkeys("ABCD", 3), seed=1, spread=0.5)
+    renamed = Corpus(
+        documents=[
+            Document(id=d.id, text=d.text, metadata={"author": "Z"})
+            if d.metadata.get("author") == "A"
+            else d
+            for d in corpus.documents
+        ]
+    )
+    scores = _run(corpus, base_delta=base_delta).values["scores"]
+    assert any(scores.values())
+    assert _run(renamed, candidate="Z", base_delta=base_delta).values["scores"] == scores

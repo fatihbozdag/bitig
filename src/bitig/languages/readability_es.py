@@ -12,10 +12,11 @@ unaccented i and u join their neighbours, and í or ú next to a, e or o is a sy
 from __future__ import annotations
 
 import re
+import unicodedata
+
+from bitig.languages._readability import count_sentences, split_words
 
 _SPANISH_VOWELS = "aeiouáéíóúü"
-_WORD_RE = re.compile(r"[^\W\d_]+", flags=re.UNICODE)
-_SENTENCE_RE = re.compile(r"[.!?…]+")
 _VOWEL_GROUP_RE = re.compile(f"[{_SPANISH_VOWELS}]+")
 _SILENT_U_RE = re.compile(r"(?<=[qg])u(?=[eiéí])")
 _VOCALIC_Y_RE = re.compile(f"y(?![{_SPANISH_VOWELS}])")
@@ -30,37 +31,29 @@ def count_syllables_es(word: str) -> int:
     follows it (*y*, *rey*, but *mayo*). Known limits: *h* always separates vowels, so
     *prohibir* counts three, and doubled *ii* counts once.
     """
-    w = _VOCALIC_Y_RE.sub("i", _SILENT_U_RE.sub("", word.lower()))
+    w = unicodedata.normalize("NFC", word).lower()
+    w = _VOCALIC_Y_RE.sub("i", _SILENT_U_RE.sub("", w))
     # A group without a strong vowel (sin, viuda, lingüística) is a single syllable.
     return sum(max(1, len(_NUCLEUS_RE.findall(group))) for group in _VOWEL_GROUP_RE.findall(w))
 
 
-def _words(text: str) -> list[str]:
-    return _WORD_RE.findall(text)
-
-
-def _sentence_count(text: str) -> int:
-    parts = [p for p in _SENTENCE_RE.split(text) if p.strip()]
-    return max(1, len(parts))
-
-
 def fernandez_huerta(text: str) -> float:
     """Fernández-Huerta (1959): 206.84 - 60*(syll/word) - 1.02*(word/sent)."""
-    words = _words(text)
+    words = split_words(text)
     if not words:
         return 0.0
     n_words = len(words)
     n_syllables = sum(count_syllables_es(w) for w in words)
-    n_sentences = _sentence_count(text)
+    n_sentences = count_sentences(text)
     return 206.84 - 60.0 * (n_syllables / n_words) - 1.02 * (n_words / n_sentences)
 
 
 def szigriszt_pazos(text: str) -> float:
     """Szigriszt-Pazos (1992), a.k.a. INFLESZ: 206.835 - 62.3*(syll/word) - (word/sent)."""
-    words = _words(text)
+    words = split_words(text)
     if not words:
         return 0.0
     n_words = len(words)
     n_syllables = sum(count_syllables_es(w) for w in words)
-    n_sentences = _sentence_count(text)
+    n_sentences = count_sentences(text)
     return 206.835 - 62.3 * (n_syllables / n_words) - (n_words / n_sentences)

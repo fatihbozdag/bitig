@@ -1,5 +1,9 @@
 """Tests for FunctionWordExtractor."""
 
+import re
+
+import pytest
+
 from bitig.corpus import Corpus, Document
 from bitig.features.function_words import FunctionWordExtractor
 
@@ -74,3 +78,65 @@ def test_function_word_wordlist_overrides_everything() -> None:
     ex = FunctionWordExtractor(wordlist=["foo"], language="en", scale="none")
     fm = ex.fit_transform(c)
     assert list(fm.feature_names) == ["foo"]
+
+
+def _en_counts(text: str) -> dict[str, float]:
+    row = FunctionWordExtractor().fit_transform(_corpus(text)).as_dataframe().loc["d0"]
+    return {word: n for word, n in row.items() if n}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "She said 'I know what it is' and 'do not go with him'.",
+        "He tried 'stopping on' one year; 'please don't' was all she said.",
+        "I went to 'the place where they\nare' and 'here'.",
+    ],
+)
+def test_function_word_before_a_closing_single_quote_is_counted(text: str) -> None:
+    curly = re.sub(r"(?<!\w)'", "\u2018", text).replace("'", "\u2019")
+    # The contraction keeps its apostrophe; only the quotation marks become double.
+    double = re.sub(r"(?<!\w)'|'(?!\w)", '"', text)
+    assert _en_counts(text) == _en_counts(double)
+    assert _en_counts(curly) == _en_counts(double)
+
+
+def test_clipped_dialect_words_are_not_closing_quotes() -> None:
+    # an' is "and", not the article.
+    assert "an" not in _en_counts("Tim an' his boys took 'em home. \"Go on,\" an' they went.")
+    assert "an" not in _en_counts("I took 'em to the tailor, an' he laughed.")
+    assert "a" not in _en_counts("You should 'most a' seen it.")
+    assert "an" not in _en_counts("\u201cTake \u2019em,\u201d said Tim, an\u2019 left.")
+
+
+def test_elided_forms_before_a_quotation_are_kept() -> None:
+    c = Corpus(documents=[Document(id="d0", text="Il dit 'je pense qu'il est là'.")], language="fr")
+    row = FunctionWordExtractor().fit_transform(c).as_dataframe().loc["d0"]
+    assert row["qu'"] == 1
+    assert row["il"] == 2
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "`I know what it is' he said",
+        "\u201aI know what it is\u2019 he said",
+        "He said '...what it is' again",
+        "He said '\u2014what it is' again",
+        "He said _'what it is'_ again",
+    ],
+)
+def test_function_word_before_a_closing_single_quote_other_openings(text: str) -> None:
+    assert _en_counts(text)["is"] == 1
+
+
+@pytest.mark.parametrize(
+    ("language", "text", "word"),
+    [("de", "Er rief 'Fang an' und ging.", "an"), ("fr", "Il dit 'il y en a' ici.", "a")],
+)
+def test_an_and_a_before_a_closing_quote_count_outside_english(
+    language: str, text: str, word: str
+) -> None:
+    c = Corpus(documents=[Document(id="d0", text=text)], language=language)
+    row = FunctionWordExtractor().fit_transform(c).as_dataframe().loc["d0"]
+    assert row[word] == 1

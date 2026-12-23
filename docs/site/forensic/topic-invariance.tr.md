@@ -22,15 +22,23 @@ Yedi kategori:
 
 | Kategori | Açıklama |
 |---|---|
-| `prefix` | sözcük başı + karakter içi (ör., "there" içindeki "the") |
-| `suffix` | karakter içi + sözcük sonu (ör., "running" içindeki "ing") |
+| `prefix` | sözcük başında başlar, sözcüğün içinde biter (ör., "there" içindeki "the") |
+| `suffix` | sözcüğün içinde başlar, sözcük sonunda biter (ör., "running" içindeki "ing") |
 | `whole_word` | tam olarak bir sözcük, her iki uçta sınır |
 | `mid_word` | tek bir sözcüğün tamamen içinde |
-| `multi_word` | iki sözcük arasındaki boşluğu kapsıyor |
+| `multi_word` | başka karakterlerin arasında boşluk içeriyor (ör., "the cat" içindeki "e c") |
 | `punct` | herhangi bir noktalama karakteri içeriyor |
-| `space` | boşluk içeriyor ancak multi_word için yeterli değil |
+| `space` | yalnızca başında ya da sonunda boşluk var |
 
-Sapkota et al. (2015), konu geçişli atıflama deneylerinde en iyi sonucu **ek (prefix + suffix) + punct** n-gramlarının verdiğini bulmuştur. Bu alt küme varsayılan değildir: aşağıdaki gibi açıkça istemeniz gerekir.
+Bir sözcük boşlukta, noktalamada ya da belgenin ucunda başlar ve biter. Bu yüzden "ing", "running," içinde `suffix`, "the" ise "(there" içinde `prefix` olur. İki harf arasındaki kesme işareti ya da tire sözcüğe aittir: "don't" içindeki "don" `prefix`, "old-fashioned" içindeki "fas" `mid_word` olur. Aynı kural Türkçedeki kesme işareti için de geçerlidir: "Ankara'dan" içindeki "dan" `suffix`, "ara" ise `mid_word` olur. Rakamın yanında ikisi de sınırdır. Her boşluk türü sayılır; iki sözcük arasındaki satır sonu, sekme ya da bölünmez boşluk da normal boşluk gibi `multi_word` verir. N-gramların kendileri yine ayrı özniteliklerdir ("e", satır sonu, "i" ile "e i" aynı değildir); bu yüzden bütün metinlerde satırları aynı biçimde bölün ya da hepsinde satır sonlarını kaldırın.
+
+Tanımlar Sapkota et al. (2015) çalışmasını izler; farklar şunlardır:
+
+- Makalede on kategori vardır. bitig, makalenin space-prefix ve space-suffix n-gramlarını (başında ya da sonunda boşluk) `space` içinde, beg-punct, mid-punct ve end-punct n-gramlarını `punct` içinde toplar.
+- Makaledeki örnek "old-fashioned" sözcüğünü tireden böler: "old" tam sözcük, "fas" ön ektir. bitig'de bunlar `prefix` ve `mid_word` olur.
+- Makale yalnızca eğitim belgelerinde en az beş kez geçen 3-gramları kullandı; bitig hepsini tutar.
+
+Makalede **ek + punct** n-gramları, hem aynı konuda hem de konular arasında, tüm n-gramlar kadar iyi ya da onlardan daha iyi sonuç verdi. Makalenin ek grubu space-prefix ve space-suffix kategorilerini de içerir; bu yüzden tam küme `("prefix", "suffix", "space", "punct")` olur. Aşağıdaki örnek `space` kategorisini dışarıda bırakır. İki küme de varsayılan değildir: açıkça istemeniz gerekir.
 
 ```python
 from bitig.forensic import CategorizedCharNgramExtractor
@@ -56,7 +64,7 @@ fm = extractor.fit_transform(corpus)
 
 Her ikisi de Stamatatos (2017)'den gelir. bitig makaleden iki noktada ayrılır: rakamlar olduğu gibi bırakılır (makale bunları `#` ile maskeler) ve korunan sözcükler, bir referans derlemin en sık k sözcüğü yerine derlem dili (`en`, `tr`, `de`, `es`, `fr`) için yerleşik bir işlev-sözcük listesidir.
 
-**DV-MA** (*Bozunum Görünümü — Çoklu Yıldız*): her içerik-sözcük karakteri → `*`. Uzunluk korunur — morfolojik alışkanlıklar (tipik sözcük uzunlukları) görünür kalır.
+**DV-MA** (*Bozunum Görünümü — Çoklu Yıldız*): her içerik-sözcük karakteri → `*`. Uzunluk korunur — morfolojik alışkanlıklar (tipik sözcük uzunlukları) görünür kalır. Ayrık (decomposed) aksanlar önce birleştirilir; böylece bir sözcük, aksanları nasıl saklanmış olursa olsun aynı sayılır.
 
 **DV-SA** (*Bozunum Görünümü — Tek Yıldız*): her içerik sözcüğü → tek `*`. Agresif; yalnızca işlev-sözcük ve noktalama deseni hayatta kalır.
 
@@ -72,9 +80,11 @@ fm = MFWExtractor(n=200, scale="zscore").fit_transform(distorted)
 
 ### Kısaltmalar
 
-`_TOKEN_RE` ve yerleşik işlev-sözcük listesi, yaygın İngilizce kısaltmaları (`don't`, `it's`, `we'll`, `they've`, …) olduğu gibi korur. `o'clock` ve kesme işareti içeren diğer içerik sözcükleri, parçalara ayrılmak yerine tek bir bitişik dize olarak maskelenir (ör., `*******`).
+Yaygın İngilizce kısaltmalar (`don't`, `it's`, `we'll`, `they've`, …) yerleşik işlev-sözcük listesindedir ve olduğu gibi kalır. `o'clock` ve kesme işareti içeren diğer içerik sözcükleri, parçalara ayrılmak yerine tek bir bitişik dize olarak maskelenir (ör., `*******`).
 
-Yalnızca düz kesme işareti (`'`) tanınır. Tipografik kesme işaretiyle (`’`, U+2019) yazılmış bir kısaltma kısmen maskelenir: `don’t`, DV-MA modunda `***’*` olur. Bozunumdan önce tüm belgelerde `’` yerine `'` koyun.
+Fransızcada ünlüsü düşmüş işlev sözcükleri (`l'`, `d'`, `qu'`, `jusqu'`, …) açıkta kalır ve ardından gelen sözcük, `FunctionWordExtractor`'da olduğu gibi ayrı ele alınır: `l'homme qu'il a vu`, DV-MA modunda `l'***** qu'il a **` olur.
+
+Düz (`'`) ve tipografik (`’`, U+2019) kesme işareti aynı biçimde tanınır; çıktı, metindeki işareti korur. Bu nedenle çıktının karakter n-gramları ikisini yine ayırt eder. Metinleriniz bunları yayıma hazırlama nedeniyle karışık kullanıyorsa önce hepsinde `’` yerine `'` koyun.
 
 ### Özel işlev-sözcük listesi
 
@@ -85,6 +95,8 @@ distorted = distort_corpus(
     function_words={"the", "a", "of", "to", "and"},   # minimal durdurma listesi
 )
 ```
+
+Paketlenmiş İngilizce liste *upon*, *may*, *might*, *one*, *also* ve başka yaygın işlev sözcüklerini içermez; bozunum bunları içerik sözcüğü gibi maskeler. Korumak için paketlenmiş sözcükleri kendi sözcüklerinizle birlikte geçirin; bkz. [FunctionWordExtractor](../concepts/features.md#functionwordextractor).
 
 Her sözcüğü içerik sözcüğü olarak değerlendirmek için `frozenset()` geçirin (DV-MA bu durumda her sözcüğü maskeler; rakamlar, noktalama ve boşluklar yine kalır).
 

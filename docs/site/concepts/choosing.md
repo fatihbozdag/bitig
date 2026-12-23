@@ -11,7 +11,7 @@ for the full detail.
 |---|---|---|---|---|
 | Attribute 1 questioned doc to N candidate authors | N authors × ~2k+ words known each; 1 questioned doc | [`CosineDelta`](methods.md#cosinedelta) (robust default) or [`BurrowsDelta`](methods.md#burrowsdelta) (classic) | nearest-author rank | [Federalist](../tutorials/federalist.md) |
 | Cluster an unknown corpus by stylistic similarity | 20+ docs, labels optional | [`PCAReducer`](methods.md#pcareducer) + [`KMeansCluster`](methods.md#kmeanscluster) or [`HDBSCANCluster`](methods.md#hdbscancluster) | silhouette, visual inspection | — |
-| Compare two pre-defined author groups | 10+ docs per group | [`ZetaClassic`](methods.md#zetaclassic) or [`ZetaEder`](methods.md#zetaeder) | per-word distinctiveness score | — |
+| Compare two pre-defined author groups | 10+ docs of [similar length](methods.md#contrast-zeta) per group | [`ZetaClassic`](methods.md#zetaclassic) or [`ZetaEder`](methods.md#zetaeder) | per-word distinctiveness score | — |
 | Classify docs into groups with ML | 20+ docs per class | [`build_classifier`](methods.md#classification-cv) + [`cross_validate_bitig`](methods.md#classification-cv) | CV accuracy / F1 | — |
 | Reduce features for visualisation | any `FeatureMatrix` | [`PCAReducer`](methods.md#pcareducer) / [`UMAPReducer`](methods.md#umapreducer) / [`TSNEReducer`](methods.md#tsnereducer) / [`MDSReducer`](methods.md#mdsreducer) | visual inspection | — |
 | Bayesian attribution among N candidates | N candidates × ≥1k words as raw counts (`MFWExtractor(scale="none")`); 1 questioned doc | [`BayesianAuthorshipAttributor`](methods.md#bayesianauthorshipattributor) | posterior probability per candidate | — |

@@ -31,7 +31,7 @@ _VERIFIERS = {
 }
 _FEATURES_FOR_IMPOSTORS = {
     "mfw": "Most-frequent words (top 500)",
-    "char_ngram": "Character 3-grams",
+    "char_ngram": "Character 3-grams (all)",
 }
 _DISTORTION_MODES = {
     "dv_ma": "DV-MA — preserve word length (mask each letter with *)",
@@ -43,7 +43,8 @@ def _build_extractor(kind: str) -> Any:
     if kind == "mfw":
         return MFWExtractor(n=500, lowercase=True)
     if kind == "char_ngram":
-        return CharNgramExtractor(n=3)
+        # z-scored relative frequencies; with raw counts, longer known texts raise the score.
+        return CharNgramExtractor(n=3, scale="zscore")
     raise ValueError(f"unknown extractor kind {kind!r}")
 
 
@@ -200,7 +201,7 @@ def forensic_page() -> None:
         feature_kind_select = ui.select(
             options=_FEATURES_FOR_IMPOSTORS,
             value="char_ngram",
-            label="Feature space (for both verifiers; Unmasking uses the 250 most frequent)",
+            label="Feature space, z-scored (Unmasking uses the 250 most frequent)",
         ).classes("w-full")
 
         with ui.row().classes("gap-4 flex-wrap"):
@@ -243,7 +244,7 @@ def forensic_page() -> None:
                 # Wrap the questioned .txt in a one-document corpus by staging
                 # its parent dir is not safe; construct via load_corpus on the
                 # parent and filter — simpler to just read the text and pass it.
-                q_text = questioned_path.read_text(encoding="utf-8")
+                q_text = questioned_path.read_text(encoding="utf-8-sig")
 
                 if distortion_switch.value:
                     known = await io_bound(distort_corpus, known, mode=distortion_mode_select.value)
@@ -331,9 +332,10 @@ def forensic_page() -> None:
                     f"{impostor_words} words."
                     "\n\n_`chance` is the average score of unrelated texts only when these two "
                     "lengths are about equal and the impostor texts are as similar to the "
-                    "questioned text in genre and period as the known texts. With longer known "
-                    "texts or unsuitable impostors, unrelated texts can score much higher. Single "
-                    "scores vary around `chance`, and the score is not a likelihood ratio._"
+                    "questioned text in genre and period as the known texts. Longer known texts "
+                    "shift the score (down, with character 3-grams), also for the true author; "
+                    "unsuitable impostors can raise it a lot. Single scores vary around `chance`, "
+                    "and the score is not a likelihood ratio._"
                 )
             output.set_content("\n".join(lines) or "_(no scalar output)_")
 

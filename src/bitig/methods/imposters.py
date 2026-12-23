@@ -3,8 +3,8 @@
 Each iteration draws TWO independent random samples: a subset of MFW features
 *and* a subset of impostor authors from the pool. In that random feature
 subspace the target is assigned to the nearest of the candidate plus the
-sampled impostors; the candidate "wins" the iteration if it is nearest. The
-aggregate score is the win fraction in [0, 1].
+sampled impostors; the candidate "wins" the iteration if it is nearest, with ties
+going to the impostors. The aggregate score is the win fraction in [0, 1].
 
 Sampling the impostors per iteration (rather than always comparing against the
 whole author set) is the defining feature of *General* Impostors. The candidate
@@ -258,9 +258,16 @@ class GeneralImposters:
                     x_drawn, x_target = x_drawn - centre, x_target - centre
                 clf = delta_cls()
                 clf.fit(x_drawn, y_train[idx])
-                # decision_function returns -distance; argmax => nearest centroid.
+                for centroid in clf.centroids_.values():
+                    # A centroid at the origin is not exactly 0, and `cosine` would then
+                    # take the direction of the rounding error.
+                    centroid[np.abs(centroid) < 1e-12] = 0.0
+                # decision_function returns -distance; a tie, up to rounding, goes to the
+                # impostors, as in forensic.verify.
                 neg_dists = clf.decision_function(x_target.reshape(1, -1))[0]
-                if str(clf.classes_[int(np.argmax(neg_dists))]) == self.candidate:
+                is_candidate = np.array([str(c) == self.candidate for c in clf.classes_])
+                own, best = neg_dists[is_candidate][0], neg_dists[~is_candidate].max()
+                if own > best and not math.isclose(own, best, rel_tol=1e-12, abs_tol=1e-12):
                     wins += 1
             score = wins / self.n_iter
             rows.append(

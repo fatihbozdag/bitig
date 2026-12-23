@@ -573,7 +573,7 @@ def test_impostors_page_gives_the_same_result_as_the_api(
 
     known, pool = load_corpus(tmp_path / "known"), load_corpus(tmp_path / "pool")
     questioned = Corpus(documents=[Document(id="q_doc", text=q_file.read_text())])
-    extractor = CharNgramExtractor(n=3)
+    extractor = CharNgramExtractor(n=3, scale="zscore")
     extractor.fit(Corpus(documents=[*known.documents, *pool.documents, *questioned.documents]))
     expected = GeneralImpostors(n_iterations=100, seed=42).verify(
         questioned=extractor.transform(questioned),
@@ -594,6 +594,7 @@ def test_impostors_page_gives_the_same_result_as_the_api(
                 assert f"**`{key}`**: `{value}`" in _texts(user)
         assert "known texts 9 words, impostor texts 5 words" in _texts(user)
         assert "only when these two lengths are about equal" in _texts(user)
+        assert "Longer known texts shift the score" in _texts(user)
 
     _drive(scenario)
     assert threads and threads[0] is not threading.main_thread()

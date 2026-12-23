@@ -64,6 +64,8 @@ def load_corpus(
     The filename without its extension is the document id, so two files that share it (possible
     with a recursive or wide `glob`) are refused.
 
+    A leading byte-order mark is not part of the text.
+
     `language` must be a registered code (see bitig.LANGUAGES). Defaults to 'en'.
     """
     get_language(language)  # validates early; raises ValueError if unknown
@@ -89,7 +91,7 @@ def load_corpus(
     missing: list[str] = []
     for f in files:
         try:
-            text = f.read_text(encoding=encoding)
+            text = f.read_text(encoding=encoding).removeprefix("\ufeff")
         except UnicodeDecodeError as exc:
             raise ValueError(f"{f} is not valid {encoding}: {exc}") from exc
         doc_meta = dict(meta_by_filename.get(f.name, {}))

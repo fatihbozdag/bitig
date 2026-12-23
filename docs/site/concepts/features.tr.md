@@ -111,7 +111,8 @@ değeri hata verir.
 ürettiği (head-lemma, bağımlılık-ilişkisi, child-lemma) üçlüleri — istediğinizde.
 *Şu durumda kullanmayın:* ayrıştırıcı bir darboğazsa; bağımlılık çözümlemesi spaCy
 ardışık düzeninin en yavaş adımıdır ve POS n-gramlarıyla ikame edilebilir.
-*Beklenen sonuç:* `head|dep|child` lemma üçlüleri üzerinde yoğun sayım matrisi.
+*Beklenen sonuç:* `head|dep|child` lemma üçlüleri üzerinde yoğun sayım matrisi. Cümlenin kökü
+(root) başka bir sözcüğe bağlı olmadığından üçlü üretmez.
 
 #### FunctionWordExtractor
 `FunctionWordExtractor(wordlist=None, language=None, scale="none")`
@@ -123,7 +124,27 @@ karıştırıyorsa — dile özgü sözcük listesi uygulanmaz.
 *Beklenen sonuç:* varsayılan olarak ham sayımlardan oluşan `(n_docs, |wordlist|)` matris;
 `scale="zscore"` göreli frekansları (`sayım / belgedeki toplam sözcük sayısı`) z-puanlar,
 `"l1"` / `"l2"` satırları normalize eder. `wordlist` verilmezse sözcük listesi `language`
-(ya da derlem dili) için paketlenmiş listeden gelir (bkz. [Languages](languages.md)).
+(ya da derlem dili) için paketlenmiş listeden gelir (bkz. [Languages](languages.md)). Kapanan tek
+tırnaktan hemen önceki sözcük (`'I know what it is'`) sayılır; alıntının içinde çift tırnak,
+sözcük sonunda başka bir kesme işareti (`goin'`) ya da paragraf sonu varsa sayılmaz.
+İngilizcede kısaltılmış `an'` (*and*) ve `a'` (*have*) hiçbir zaman `an` ve `a` olarak sayılmaz.
+
+İngilizce liste 188 sözcük içerir ve yazar tespiti çalışmalarının dayandığı bazı sözcükleri
+içermez; *upon*, *may*, *might*, *without*, *one*, *also*, *every*, *always*, *within*, *among* ve
+*whilst* bunlardandır. `wordlist` paketlenmiş listenin yerine geçer; listeyi genişletmek için
+ikisini birlikte verin:
+
+```python
+from bitig import FunctionWordExtractor
+
+bundled = FunctionWordExtractor().fit_transform(corpus).feature_names  # İngilizce derlemde 188 sözcük
+extra = ["upon", "may", "might", "without", "one", "also", "every", "always", "within",
+         "among", "whilst"]
+fm = FunctionWordExtractor(wordlist=[*bundled, *extra], scale="zscore").fit_transform(corpus)
+```
+
+`study.yaml` içinde `wordlist:` altına listenin tamamını yazın; `"on"`, `"off"` ve `"no"`
+sözcüklerini tırnak içine alın, yoksa YAML bunları doğru/yanlış değeri olarak okur.
 
 #### PunctuationExtractor
 `PunctuationExtractor()`
@@ -134,8 +155,31 @@ karıştırıyorsa — dile özgü sözcük listesi uygulanmaz.
 çıkarılmışsa (örn. düzeltme yapılmamış OCR çıktısı).
 *Beklenen sonuç:* Python'un `string.punctuation` dizisindeki her karakter için bir sütun
 içeren, ham sayımlardan oluşan `(n_docs, 32)` matris. `scale` argümanı almaz; belgelerin
-uzunlukları farklıysa sonradan normalize edin. Tipografik tırnaklar, tireler ve üç nokta
-karakteri ile `« »` ve `¿ ¡` sayılmaz; bunları kullanan metinleri önce normalleştirin.
+uzunlukları farklıysa sonradan normalize edin.
+
+Yalnızca ASCII işaretleri sayılır. Tipografik tırnaklar ve kesme işaretleri (`“ ” „ ‘ ’ ‚`), uzun
+tireler (`— –`), üç nokta karakteri (`…`), açılı tırnaklar (`« » ‹ ›`) ve `¿ ¡` sayılmaz. Dizgi baskı ile
+düz ASCII metinleri karıştıran bir derlem bu durumda yazara göre değil tipografiye göre ayrışabilir; bu
+nedenle işaretleri önce dönüştürün (`¿ ¡` için ASCII karşılığı yoktur, sayılmadan kalırlar):
+
+```python
+from bitig import Corpus, Document
+
+marks = {"“": '"', "”": '"', "„": '"', "«": '"', "»": '"', "‘": "'", "’": "'",
+         "‚": "'", "‹": "'", "›": "'", "—": "--", "–": "-", "…": "..."}
+corpus = Corpus(
+    documents=[
+        Document(id=d.id, text=d.text.translate(str.maketrans(marks)), metadata=d.metadata)
+        for d in corpus.documents
+    ],
+    language=corpus.language,
+)
+```
+
+Derleminizdeki ASCII metinlerin yazımına uyun: tablo uzun tireyi (`—`), Federalist örnek
+metinlerindeki gibi `--` olarak yazar; sizin metinleriniz tek tire kullanıyorsa `"-"` yazın.
+Dönüştürülmüş derlemi bu çıkarıcı için kullanın; işlev sözcükleri dönüştürme yapılmadan da doğru
+sayılır.
 
 #### ReadabilityExtractor
 `ReadabilityExtractor(indices=None, language=None)`
@@ -264,9 +308,11 @@ daha hızlı ve boyut başına daha fazla sinyal taşır.
 *Beklenen sonuç:* seçilen n-gram kategorileriyle kısıtlanmış yoğun sayım matrisi.
 Varsayılan `categories=None` yedi kategorinin tümünü tutar, yani filtreleme yapmaz.
 
-Sapkota ve ark. 2015, konular arasında en iyi sonucu ek + noktalama n-gramlarının
-verdiğini bulmuştur; bu alt küme için `categories=("prefix", "suffix", "punct")` değerini
-açıkça verin. `categories` bir liste ya da demet olmalıdır.
+Sapkota ve ark. 2015'te ek + noktalama n-gramları, tüm n-gramlar kadar iyi ya da onlardan daha
+iyi sonuç verdi. Bunları tutmak için `categories=("prefix", "suffix", "punct")` değerini açıkça
+verin; makalenin tam ek grubu için `"space"` ekleyin. `categories` bir liste ya da demet
+olmalıdır. Kategori tanımları ve makaleden farklar:
+[Konudan bağımsız öznitelikler](../forensic/topic-invariance.md#sapkota-karakter-n-gram-kategorileri).
 
 #### distort_corpus
 `distort_corpus(corpus, mode="dv_ma")`

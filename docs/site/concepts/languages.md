@@ -46,6 +46,9 @@ preprocess:
 `preprocess.spacy` (model, backend, device, exclude) is accepted but not used yet, because
 `bitig run` parses nothing; see the [study.yaml schema](../reference/config.md#preprocess).
 
+A Forensic Lab case has no language field and runs as English unless you set it by hand; see
+[Language](../forensic/case-workflow.md#language) in the Case workflow.
+
 From the CLI, pass `--language` to `bitig init` or `bitig ingest`:
 
 ```bash
@@ -104,6 +107,10 @@ python scripts/regenerate_function_words.py --lang tr \
 The script exits with an error if the treebank folder holds no `.conllu` files or no closed-class
 tokens.
 
+The English list (188 words) has no recorded source. It lacks common function words such as *upon*,
+*may*, *might*, *one* and *also*;
+[Features](features.md#functionwordextractor) shows how to add them.
+
 ## Readability formulas
 
 Each non-English language ships at least two native readability indices, implemented in
@@ -115,9 +122,14 @@ Each non-English language ships at least two native readability indices, impleme
 - **French (fr):** Kandel-Moles (1958), LIX (Björnsson, 1968)
 
 German and French syllables are counted as vowel nuclei (`bitig.languages._syllables`), not
-as hyphenation points, which undercount words such as *Abend* or *école*. English indices
-come from `textstat` and need NLTK's cmudict, which bitig never downloads on its own
-(`python -m nltk.downloader cmudict`).
+as hyphenation points, which undercount words such as *Abend* or *école*. The *u* of *qu* is
+silent. French counts are spoken syllables: a final *-e* is mute, and *iè* and *ié* are one syllable
+(*pièce*, *société* has three) except after a consonant + *r* or *l* (*prière*, *oublié*). These
+French spellings are miscounted by one: *ie* and *io* in two syllables (*client*, *ouvrier*,
+*naîtrions*), verb endings in *-ent*, *-ille* after *eu*, *ou* or *ie* (*feuille*, *vieille*),
+*-euil*, *-ueil* and *œil* (*fauteuil*, *accueil*), *y* between vowels (*voyage*), *yeux* and
+*août*. English indices come from `textstat` and need NLTK's cmudict, which bitig never downloads
+on its own (`python -m nltk.downloader cmudict`).
 
 Spanish syllables follow the spelling rules: vowels in hiatus count separately (*día*, *país*,
 *leer* have two), the *u* of *que, qui, gue, gui* is silent, and *y* counts as a vowel unless one
@@ -127,6 +139,11 @@ Turkish counts one syllable per vowel, including *â*, *î* and *û* (*hâlâ* h
 Bezirci-Yılmaz uses the average number of words with 3, 4, 5 and 6 or more syllables **per
 sentence**. The authors read it as a school grade: higher means harder, and the average text in
 their paper scores about 9.
+
+A sentence is a stretch between `.`, `!`, `?` or `…` that contains a word, so a closing quotation
+mark or a number on its own does not count. English sentences are counted by `textstat`, which also
+leaves out sentences of one or two words. Scores do not depend on whether accents are stored
+composed (NFC) or decomposed (NFD).
 
 When a study declares `type: readability`, the extractor uses the language's default indices
 (`LanguageSpec.readability_indices`) unless its `indices` argument names others. For English

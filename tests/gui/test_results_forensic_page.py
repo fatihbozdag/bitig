@@ -82,6 +82,30 @@ def test_distortion_masks_every_text_in_the_selected_language(
     assert languages == ["tr"]
 
 
+def test_byte_order_mark_of_the_questioned_file_is_dropped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "known").mkdir()
+    (tmp_path / "known" / "a.txt").write_text(_TURKISH, encoding="utf-8")
+    (tmp_path / "q_doc.txt").write_text(_TURKISH, encoding="utf-8-sig")
+    texts: list[str] = []
+
+    def fake_verify(self: Any, *, questioned: str, known: Any, extractor: Any) -> Result:
+        texts.append(questioned)
+        return Result(method_name="unmasking", values=_UNMASKING_VALUES)
+
+    monkeypatch.setattr(forensic.Unmasking, "verify", fake_verify)
+
+    async def scenario(user: Any) -> None:
+        await user.open("/forensic")
+        _forensic_inputs(user, tmp_path)
+        _click(user, "Verify")
+        await _until(lambda: "**done.**" in _texts(user) or "**failed" in _texts(user))
+
+    _drive(scenario)
+    assert texts == [_TURKISH]
+
+
 def test_unmasking_refuses_short_texts_until_the_box_is_ticked(tmp_path: Path) -> None:
     rng = np.random.default_rng(0)
     words = ["the", "of", "and", "to", "in", "it", "was", "his", "that", "he"]
@@ -114,3 +138,19 @@ def test_unmasking_uses_the_250_most_frequent_features(kind: str) -> None:
     extractor = forensic._build_unmasking_extractor(kind)
     assert extractor.scale == "zscore"
     assert extractor.fit_transform(corpus).n_features == 250
+
+
+@pytest.mark.parametrize("kind", ["mfw", "char_ngram"])
+def test_impostors_features_are_z_scores_of_relative_frequencies(kind: str) -> None:
+    def corpus(name: str, *texts: str) -> Corpus:
+        return Corpus(documents=[Document(id=f"{name}{i}", text=t) for i, t in enumerate(texts)])
+
+    matrices = forensic._impostor_matrices(
+        forensic._build_extractor(kind),
+        corpus("q", "the cat sat on the mat"),
+        corpus("k", "a dog ran to the park " * 50),
+        corpus("i", "the bird flew over a house", "one fish swam in the sea"),
+    )
+    x = np.vstack([m.X for m in matrices])
+    np.testing.assert_allclose(x.mean(axis=0), 0.0, atol=1e-9)
+    np.testing.assert_allclose(x.std(axis=0), 1.0)

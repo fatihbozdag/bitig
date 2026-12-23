@@ -38,17 +38,36 @@ Seven categories:
 
 | Category | Description |
 |---|---|
-| `prefix` | word-start + char-internal (e.g., "the" in "there") |
-| `suffix` | char-internal + word-end (e.g., "ing" in "running") |
+| `prefix` | starts at a word start and ends inside the word (e.g., "the" in "there") |
+| `suffix` | starts inside a word and ends at its end (e.g., "ing" in "running") |
 | `whole_word` | exactly one word, boundaries at both ends |
 | `mid_word` | entirely internal to a single word |
-| `multi_word` | spans whitespace between two words |
+| `multi_word` | has whitespace between other characters (e.g., "e c" in "the cat") |
 | `punct` | contains any punctuation character |
-| `space` | contains whitespace but not enough for multi_word |
+| `space` | whitespace only at its start or end |
 
-Sapkota et al. (2015) found that **affix (prefix + suffix) + punct** n-grams work best
-in their cross-topic attribution experiments. This subset is not the default: you must
-request it, as below.
+A word starts and ends at whitespace, at punctuation, or at the edge of the document. "ing" is
+therefore a `suffix` in "running,", and "the" a `prefix` in "(there". An apostrophe or hyphen
+between two letters belongs to the word: "don" in "don't" is a `prefix`, and "fas" in
+"old-fashioned" is `mid_word`. The same rule applies to French elisions: "hom" in "l'homme" is
+`mid_word`. Next to a digit, both are boundaries. Any whitespace counts, so a line break, tab
+or no-break space between two words gives `multi_word` just as a space does. The n-grams
+themselves stay different features ("e", line break, "i" is not "e i"), so wrap the lines of all
+texts in the same way, or unwrap them all.
+
+The definitions follow Sapkota et al. (2015), with these differences:
+
+- The paper has ten categories. bitig puts its space-prefix and space-suffix n-grams (a space at
+  the start or end) in `space`, and its beg-punct, mid-punct and end-punct n-grams in `punct`.
+- The paper's example splits "old-fashioned" at the hyphen: "old" is a whole word and "fas" a
+  prefix. In bitig they are `prefix` and `mid_word`.
+- The paper used only 3-grams that occur at least five times in the training documents; bitig
+  keeps all of them.
+
+In the paper, **affix + punct** n-grams did as well as or better than all n-grams, within and
+across topics. Its affix group also contains space-prefix and space-suffix, so the full set is
+`("prefix", "suffix", "space", "punct")`. The example below leaves `space` out. Neither set is
+the default: you must request it.
 
 ```python
 from bitig.forensic import CategorizedCharNgramExtractor
@@ -86,7 +105,8 @@ function-word list for the corpus language (`en`, `tr`, `de`, `es`, `fr`) rather
 the k most frequent words of a reference corpus.
 
 **DV-MA** (*Distortion View — Multiple Asterisks*): each content-word character → `*`.
-Length-preserving — morphological habits (typical word lengths) remain visible.
+Length-preserving — morphological habits (typical word lengths) remain visible. Decomposed
+accents are composed first, so a word counts the same however its accents are stored.
 
 **DV-SA** (*Distortion View — Single Asterisk*): each content word → single `*`.
 Aggressive; only function-word and punctuation pattern survives.
@@ -103,14 +123,18 @@ fm = MFWExtractor(n=200, scale="zscore").fit_transform(distorted)
 
 ### Contractions
 
-Both `_TOKEN_RE` and the bundled function-word list preserve common English contractions
-(`don't`, `it's`, `we'll`, `they've`, …) verbatim. `o'clock` and other apostrophised
+Common English contractions (`don't`, `it's`, `we'll`, `they've`, …) are on the bundled
+function-word list and stay verbatim. `o'clock` and other apostrophised
 content words are masked as a single contiguous string (e.g., `*******`) rather than
 split into fragments.
 
-Only the straight apostrophe (`'`) is recognised. A contraction written with the typographic
-apostrophe (`’`, U+2019) is partly masked: `don’t` becomes `***’*` in DV-MA. Replace `’` with
-`'` in all documents before distortion.
+French elided function words (`l'`, `d'`, `qu'`, `jusqu'`, …) stay in clear and the word after
+them is treated on its own, as in `FunctionWordExtractor`: `l'homme qu'il a vu` becomes
+`l'***** qu'il a **` in DV-MA.
+
+The straight (`'`) and the typographic apostrophe (`’`, U+2019) are recognised alike, and the
+output keeps the one in the text. Character n-grams of the output therefore still tell the two
+apart. If your texts mix them for editorial reasons, replace `’` with `'` in all of them first.
 
 ### Custom function-word list
 
@@ -121,6 +145,10 @@ distorted = distort_corpus(
     function_words={"the", "a", "of", "to", "and"},   # minimal stoplist
 )
 ```
+
+The bundled English list lacks *upon*, *may*, *might*, *one*, *also* and other common function
+words, so distortion masks them as content. Pass the bundled words plus your own to keep them; see
+[FunctionWordExtractor](../concepts/features.md#functionwordextractor).
 
 Pass `frozenset()` to treat every word as content (DV-MA then masks every word; digits,
 punctuation and whitespace still remain).

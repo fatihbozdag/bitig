@@ -111,7 +111,8 @@ class BaseFeatureExtractor(BaseEstimator, TransformerMixin):
       - `feature_type` class attribute — string tag stored on the FeatureMatrix.
 
     The sklearn-compatible `fit`, `transform`, and `fit_transform` methods wrap these in the
-    FeatureMatrix envelope.
+    FeatureMatrix envelope. Both hooks receive texts in NFC (`Corpus.to_nfc`); the provenance hash
+    covers the texts as given.
     """
 
     feature_type: str = "base"
@@ -125,13 +126,13 @@ class BaseFeatureExtractor(BaseEstimator, TransformerMixin):
 
     def fit(self, corpus: Corpus | list, y: Any = None) -> BaseFeatureExtractor:
         corpus = _ensure_corpus(corpus)
-        self._fit(corpus)
+        self._fit(corpus.to_nfc())
         self._training_corpus_hash = corpus.hash()
         return self
 
     def transform(self, corpus: Corpus | list) -> FeatureMatrix:
         corpus = _ensure_corpus(corpus)
-        X, feature_names = self._transform(corpus)  # noqa: N806 (sklearn convention)
+        X, feature_names = self._transform(corpus.to_nfc())  # noqa: N806 (sklearn convention)
         return FeatureMatrix(
             X=X,
             document_ids=[d.id for d in corpus.documents],

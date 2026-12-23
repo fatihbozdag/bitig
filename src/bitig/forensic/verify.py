@@ -20,6 +20,7 @@ Seidman, S. (2013). Authorship verification using the impostors method. CLEF 201
 
 from __future__ import annotations
 
+import math
 import warnings
 from typing import Literal
 
@@ -196,9 +197,11 @@ class GeneralImpostors:
 
             sim_k = self._similarity_to_candidate(q_proj, k_proj)
             sims_i = self._similarity_to_many(q_proj, i_proj)
-            # Ties broken toward impostors (strict >) — the forensically conservative choice:
-            # if Q is equally close to the candidate and an impostor, do not count it as a win.
-            if sim_k > sims_i.max(initial=-np.inf):
+            # Ties broken toward impostors — the forensically conservative choice: if Q is
+            # equally close to the candidate and an impostor, do not count it as a win. The
+            # tolerance covers rounding: the two similarities come from separate products.
+            best = sims_i.max(initial=-np.inf)
+            if sim_k > best and not math.isclose(sim_k, best, rel_tol=1e-12, abs_tol=1e-12):
                 wins += 1
 
         score = wins / self.n_iterations

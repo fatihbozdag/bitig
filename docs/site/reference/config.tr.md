@@ -97,8 +97,8 @@ sözlüktür. Öznitelik id'leri benzersiz olmalıdır.
 | `mfw` | `n`, `min_df`, `max_df`, `scale` ({none, zscore, l1, l2}), `lowercase` |
 | `word_ngram` | `n` (int veya [min, max]), `lowercase`, `scale`, `max_features` |
 | `char_ngram` | `n` (int veya [min, max]), `include_boundaries`, `scale`, `max_features` |
-| `function_word` | `wordlist` (isteğe bağlı liste), `language`, `scale` |
-| `punctuation` | (yok) |
+| `function_word` | `wordlist` (isteğe bağlı liste; [paketlenmiş listenin yerine geçer](../concepts/features.md#functionwordextractor)), `language`, `scale` |
+| `punctuation` | (yok); [yalnızca ASCII işaretlerini](../concepts/features.md#punctuationextractor) sayar |
 | `lexical_diversity` | `indices` (varsayılan `[ttr, yules_k]`) |
 | `readability` | `indices`, `language` |
 
@@ -123,6 +123,19 @@ Bir özniteliğin sözcük dağarcığı ve z-puanları, etiketsiz (sorgulanan) 
 sonuçları bir çalışmanınkinden farklı olabilir. `classify`, özniteliği her eğitim katında yeniden
 uydurur.
 
+Bilinen metin sayısı azsa bu fark önem kazanır. Federalist makaleleri üzerinde 300 denemede (yazar
+başına 2-4 bilinen makale, bir sorgulanan makale, 500 sözcük, `lowercase: true`) iki yol,
+denemelerin `burrows` ile %8'inde, `cosine` ile %9'unda farklı yazar gösterdi. Hiçbiri her durumda
+daha iyi değildi:
+
+| Doğru yazar tespiti oranı | Sorgulanan metin dahil (`bitig run`, vakalar) | Yalnızca bilinen metinler (`bitig delta --test-filter`) |
+|---|---|---|
+| `burrows` | 0.690 | 0.717 |
+| `cosine` | 0.893 | 0.840 |
+
+Küçük bir kümede ikisini de aynı ayarlarla çalıştırın (buradakiler için `bitig delta --mfw 500
+--mfw-min 1`) ve sonuçlar ayrışıyorsa bunu bildirin.
+
 ## methods
 
 Her yöntem, bir `id`, bir `kind`, isteğe bağlı bir `features` (öznitelik id'si), isteğe
@@ -143,7 +156,7 @@ ve `features` kullanmaz.
 | kind | Açıklama |
 |---|---|
 | `delta` | En yakın-centroid yazar tespiti; `features` ve `group_by` gerektirir. `variant:` şunlardan biridir: `burrows` (varsayılan), `cosine`, `eder`, `eder_simple`, `argamon_linear`, `quadratic`. `method:`, `variant:` için kullanımdan kaldırılmış bir takma addır. |
-| `zeta` | Craig's Zeta; `group_by` gerektirir. Parametreler: `variant` (varsayılan `classic`, `eder`), `top_k` (varsayılan 20), `min_df`, `group_a`, `group_b` (ikisi birlikte ya da hiçbiri; varsayılan: en büyük iki grup). |
+| `zeta` | Craig's Zeta; `group_by` gerektirir. Bütün belgeleri sayar; [uzunlukları farklı metinleri](../concepts/methods.md#karstlk-zeta) önce eşit parçalara bölün. Parametreler: `variant` (varsayılan `classic`, `eder`), `top_k` (varsayılan 20), `min_df`, `group_a`, `group_b` (ikisi birlikte ya da hiçbiri; varsayılan: en büyük iki grup). |
 | `reduce` | Boyut indirgeme; `features` gerektirir. `variant`: `pca` (varsayılan), `mds`, `tsne`, `umap` (ek: `bitig[cluster]`); `n_components` (varsayılan 2) ve alttaki kestiricinin kendi anahtar sözcük argümanları. |
 | `cluster` | Kümeleme; `features` gerektirir. `variant`: `hierarchical` (varsayılan; `n_clusters`, `linkage`, `metric`), `kmeans` (`n_clusters`, `random_state`, `n_init`), `hdbscan` (`min_cluster_size`, `min_samples`, `metric`; ek: `bitig[cluster]`). |
 | `consensus` | Önyükleme fikir birliği ağacı. Parametreler: `mfw_bands` (varsayılan `[100, 200, 300]`), `replicates` (varsayılan 20), `subsample` (varsayılan 0.8), `support_threshold` (varsayılan 0.5), `seed`. Sonuç `newick`, `consensus_clades` (ağacın kladları) ve `support` (görülen her klad) değerlerini içerir; bkz. [Yöntemler](../concepts/methods.md#bootstrapconsensus). |

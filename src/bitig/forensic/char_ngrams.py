@@ -8,13 +8,18 @@ same suspect — pure character n-gram models often collapse to topic detection.
 Sapkota, Bethard, Montes-y-Gomez, and Solorio (2015) showed that different *categories* of
 character n-gram carry very different cross-topic robustness:
 
-- **affix** n-grams (prefix / suffix) are morphological; they generalise across topics.
-- **whole-word** and **mid-word** n-grams are often topical.
-- **punct** and **space-***  n-grams capture layout / punctuation habits; robust across topics.
+- **affix** n-grams (prefix / suffix / space-prefix / space-suffix) are morphological; they
+  generalise across topics.
+- **whole-word**, **mid-word** and **multi-word** n-grams are often topical.
+- **punct** n-grams capture punctuation habits; robust across topics.
 
-Selecting only affix + punct n-grams routinely beats unfiltered character n-grams on
-cross-topic PAN tasks. ``CategorizedCharNgramExtractor`` exposes this filter as a first-class
-forensic feature.
+In their experiments affix + punct n-grams did as well as or better than all n-grams.
+``CategorizedCharNgramExtractor`` exposes this filter as a first-class forensic feature.
+
+bitig differs from the paper in three points. Its ten categories are merged into seven:
+``space`` holds space-prefix and space-suffix, and ``punct`` holds beg-, mid- and end-punct.
+An apostrophe or hyphen between two letters is part of the word, whereas the paper's example
+splits "old-fashioned" into two words. Any whitespace counts as a space, line breaks included.
 
 References
 ----------
@@ -28,6 +33,7 @@ Stamatatos, E. (2013). On the robustness of authorship attribution based on char
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Iterable, Sequence
 from typing import Literal, get_args
 
@@ -42,13 +48,14 @@ Category = Literal[
     "suffix",  # char-internal + word-end ("ing" in "running")
     "whole_word",  # exactly one word, boundaries at both ends ("the")
     "mid_word",  # entirely internal to a single word
-    "multi_word",  # spans a whitespace between two words (without being whole-word)
+    "multi_word",  # has whitespace between non-space characters ("e c" in "the cat")
     "punct",  # contains any punctuation character
     "space",  # contains whitespace but no punctuation (non-multi-word spacing)
 ]
 Scale = Literal["none", "zscore", "l1", "l2"]
 
 _PUNCT_RE = re.compile(r"[^\w\s]", flags=re.UNICODE)
+_WORD_JOINERS = frozenset("'\u2019-\u2010\u2011")  # apostrophes and hyphens
 _ALL_CATEGORIES: tuple[Category, ...] = (
     "prefix",
     "suffix",
@@ -60,30 +67,48 @@ _ALL_CATEGORIES: tuple[Category, ...] = (
 )
 
 
+def _is_boundary(neighbour: str, beyond: str, edge: str) -> bool:
+    """Whether a word ends at ``neighbour``, the character next to an n-gram.
+
+    ``edge`` is the n-gram's own character on that side, ``beyond`` the one after ``neighbour``.
+    """
+    if not neighbour or neighbour.isspace():
+        return True
+    # In decomposed text an accented letter ends with a combining mark (category M).
+    beyond_letter = beyond.isalpha() or unicodedata.category(beyond or " ")[0] == "M"
+    if neighbour in _WORD_JOINERS and edge.isalpha() and beyond_letter:
+        return False
+    # Combining marks and soft hyphens match _PUNCT_RE too, but do not end a word.
+    return bool(_PUNCT_RE.match(neighbour)) and unicodedata.category(neighbour)[0] in "PS"
+
+
 def classify_ngram(ngram: str, left: str, right: str) -> Category:
     """Classify a single n-gram occurrence.
 
     The n-gram string itself is insufficient — its category depends on the *context* in
-    which it was extracted. ``left`` and ``right`` are the characters immediately before
-    and after the n-gram occurrence (or an empty string at document boundaries).
+    which it was extracted. ``left`` and ``right`` are the text immediately before and after
+    the n-gram occurrence (or an empty string at document boundaries). Two characters are
+    enough; the second one shows whether an apostrophe or hyphen stands between two letters.
 
-    Priority order (following Sapkota et al. 2015 convention):
+    A word boundary is the start or end of the document, whitespace, or a punctuation
+    character. An apostrophe or hyphen between two letters ("don't", "old-fashioned") is not a
+    boundary; if only the apostrophe or hyphen itself is given, it is one.
+
+    Priority order (punctuation first, then spaces, as in Sapkota et al. 2015):
 
     1. ``punct`` — any punctuation character inside the n-gram wins immediately.
-    2. ``whole_word`` — both the left and right neighbours are spaces (or empty) AND the
-       n-gram contains no internal whitespace.
-    3. ``multi_word`` — contains internal whitespace.
-    4. ``prefix`` — left neighbour is space/empty and the last char is a word-internal
-       letter.
-    5. ``suffix`` — right neighbour is space/empty and the first char is word-internal.
-    6. ``space`` — contains whitespace but not enough of a word-boundary match for the
-       above categories (rare; gaps at the start or end).
+    2. ``multi_word`` — contains whitespace between other characters (space, line break, tab,
+       no-break space).
+    3. ``space`` — whitespace only at its start or end.
+    4. ``whole_word`` — a word boundary on both sides.
+    5. ``prefix`` — a word boundary on the left only.
+    6. ``suffix`` — a word boundary on the right only.
     7. ``mid_word`` — otherwise.
     """
     if _PUNCT_RE.search(ngram):
         return "punct"
-    left_boundary = left == "" or left.isspace()
-    right_boundary = right == "" or right.isspace()
+    left_boundary = _is_boundary(left[-1:], left[-2:-1], ngram[:1])
+    right_boundary = _is_boundary(right[:1], right[1:2], ngram[-1:])
     contains_space = any(ch.isspace() for ch in ngram)
     if left_boundary and right_boundary and not contains_space:
         return "whole_word"
@@ -91,7 +116,7 @@ def classify_ngram(ngram: str, left: str, right: str) -> Category:
         # At least one internal space; classify as multi-word unless it's solely
         # leading/trailing whitespace.
         internal = ngram.strip()
-        if internal and " " in internal:
+        if any(ch.isspace() for ch in internal):
             return "multi_word"
         return "space"
     if left_boundary and not right_boundary:
@@ -119,13 +144,16 @@ def _validate_categories(categories: Sequence[Category] | None) -> tuple[Categor
 
 
 def _iter_ngrams_with_context(text: str, n: int) -> Iterable[tuple[str, str, str]]:
-    """Yield (ngram, left_char, right_char) for every n-gram window in ``text``."""
+    """Yield (ngram, left, right) for every n-gram window in ``text``.
+
+    ``left`` and ``right`` are the two characters before and after it (fewer at the ends).
+    """
     if len(text) < n:
         return
     for i in range(len(text) - n + 1):
         ngram = text[i : i + n]
-        left = text[i - 1] if i > 0 else ""
-        right = text[i + n] if i + n < len(text) else ""
+        left = text[max(0, i - 2) : i]
+        right = text[i + n : i + n + 2]
         yield ngram, left, right
 
 
@@ -145,8 +173,9 @@ class CategorizedCharNgramExtractor(BaseFeatureExtractor):
         N-gram order (fixed int, no range — ranges are an easy extension but complicate the
         classification logic enough to be deferred).
     categories : list or tuple of Category, optional
-        Which categories to retain. Default: all 7. Set to ``("prefix", "suffix")`` to get
-        the cross-topic-robust affix-only feature set that Sapkota et al. recommend.
+        Which categories to retain. Default: all 7. Set to
+        ``("prefix", "suffix", "space", "punct")`` for the affix + punct set of Sapkota et al.;
+        ``("prefix", "suffix", "punct")`` leaves out their space-prefix and space-suffix.
     scale : {"none", "zscore", "l1", "l2"}
         Per-feature scaling applied at transform-time. Same semantics as CharNgramExtractor.
     lowercase : bool
