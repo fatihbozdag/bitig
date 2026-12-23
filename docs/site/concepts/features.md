@@ -146,8 +146,8 @@ punctuation usage is remarkably author-specific and corpus-robust.
 `string.punctuation`. It takes no `scale` argument; normalise downstream if documents
 differ in length.
 
-Only ASCII marks are counted. Typographic quotes and apostrophes (`“ ” „ ‘ ’`), dashes (`— –`), the
-ellipsis character (`…`), guillemets (`« »`) and `¿ ¡` are not. A corpus that mixes typeset and
+Only ASCII marks are counted. Typographic quotes and apostrophes (`“ ” „ ‘ ’ ‚`), dashes (`— –`), the
+ellipsis character (`…`), guillemets (`« » ‹ ›`) and `¿ ¡` are not. A corpus that mixes typeset and
 plain-ASCII editions can then separate by typography rather than by author, so convert the marks
 first (`¿ ¡` have no ASCII counterpart and stay uncounted):
 
@@ -155,7 +155,7 @@ first (`¿ ¡` have no ASCII counterpart and stay uncounted):
 from bitig import Corpus, Document
 
 marks = {"“": '"', "”": '"', "„": '"', "«": '"', "»": '"', "‘": "'", "’": "'",
-         "—": "-", "–": "-", "…": "..."}
+         "‚": "'", "‹": "'", "›": "'", "—": "--", "–": "-", "…": "..."}
 corpus = Corpus(
     documents=[
         Document(id=d.id, text=d.text.translate(str.maketrans(marks)), metadata=d.metadata)
@@ -164,6 +164,11 @@ corpus = Corpus(
     language=corpus.language,
 )
 ```
+
+Match the convention of the ASCII texts in the corpus: the table writes the em dash as `--`, as the
+Federalist example texts do; use `"-"` if yours have a single hyphen. Use the converted corpus for
+this extractor only and count function words on the original texts: `FunctionWordExtractor` keeps a
+closing `'` as part of the word, so a converted `‚so‘` no longer counts as *so*.
 
 #### ReadabilityExtractor
 `ReadabilityExtractor(indices=None, language=None)`

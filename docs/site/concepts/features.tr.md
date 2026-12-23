@@ -153,8 +153,8 @@ sözcüklerini tırnak içine alın, yoksa YAML bunları doğru/yanlış değeri
 içeren, ham sayımlardan oluşan `(n_docs, 32)` matris. `scale` argümanı almaz; belgelerin
 uzunlukları farklıysa sonradan normalize edin.
 
-Yalnızca ASCII işaretleri sayılır. Tipografik tırnaklar ve kesme işaretleri (`“ ” „ ‘ ’`), uzun
-tireler (`— –`), üç nokta karakteri (`…`), açılı tırnaklar (`« »`) ve `¿ ¡` sayılmaz. Dizgi baskı ile
+Yalnızca ASCII işaretleri sayılır. Tipografik tırnaklar ve kesme işaretleri (`“ ” „ ‘ ’ ‚`), uzun
+tireler (`— –`), üç nokta karakteri (`…`), açılı tırnaklar (`« » ‹ ›`) ve `¿ ¡` sayılmaz. Dizgi baskı ile
 düz ASCII metinleri karıştıran bir derlem bu durumda yazara göre değil tipografiye göre ayrışabilir; bu
 nedenle işaretleri önce dönüştürün (`¿ ¡` için ASCII karşılığı yoktur, sayılmadan kalırlar):
 
@@ -162,7 +162,7 @@ nedenle işaretleri önce dönüştürün (`¿ ¡` için ASCII karşılığı yo
 from bitig import Corpus, Document
 
 marks = {"“": '"', "”": '"', "„": '"', "«": '"', "»": '"', "‘": "'", "’": "'",
-         "—": "-", "–": "-", "…": "..."}
+         "‚": "'", "‹": "'", "›": "'", "—": "--", "–": "-", "…": "..."}
 corpus = Corpus(
     documents=[
         Document(id=d.id, text=d.text.translate(str.maketrans(marks)), metadata=d.metadata)
@@ -171,6 +171,12 @@ corpus = Corpus(
     language=corpus.language,
 )
 ```
+
+Derleminizdeki ASCII metinlerin yazımına uyun: tablo uzun tireyi (`—`), Federalist örnek
+metinlerindeki gibi `--` olarak yazar; sizin metinleriniz tek tire kullanıyorsa `"-"` yazın.
+Dönüştürülmüş derlemi yalnızca bu çıkarıcı için kullanın, işlev sözcüklerini özgün metinlerde sayın:
+`FunctionWordExtractor` kapanıştaki `'` işaretini sözcüğün parçası sayar, bu yüzden dönüştürülmüş
+`‚so‘` artık *so* olarak sayılmaz.
 
 #### ReadabilityExtractor
 `ReadabilityExtractor(indices=None, language=None)`
