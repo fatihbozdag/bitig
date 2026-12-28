@@ -84,8 +84,8 @@ The documentation is in English and Turkish (`/tr/`).
 
 ## Status
 
-The latest release on PyPI is **0.3.2** (`pip install bitig`). Several of its changes alter
-results or behaviour relative to 0.3.1 (case seals, General Impostors, calibration,
+The latest release on PyPI is **0.3.3** (`pip install bitig`), which fixes installing two
+extras with `uv`. Several changes in 0.3.2 alter results or behaviour relative to 0.3.1 (case seals, General Impostors, calibration,
 PAN metrics, feature scaling, consensus trees, non-English word lists and readability);
 [`CHANGELOG.md`](https://github.com/fatihbozdag/bitig/blob/main/CHANGELOG.md) lists them,
 marked **[results]** and **[breaking]**.
