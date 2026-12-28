@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.3 (unreleased)
+
+### Fixed
+
+- **Installing the `cluster` and `bayesian` extras with `uv`** on Python 3.12 or later. After NumPy
+  2.6.0 (2026-12-28), `uv` chose an old Numba or PyMC, and the extra failed to install or import.
+  Both extras now require `numba>=0.60`. `pip` was not affected. With bitig 0.3.2, add the limit
+  yourself: `uv pip install "bitig[cluster]" "numba>=0.60"`.
+
 ## 0.3.2 (2026-12-23)
 
 Remediation of the 2026-09-26 audit (`design/audit-2026-09-26.md`) and of a follow-up audit in

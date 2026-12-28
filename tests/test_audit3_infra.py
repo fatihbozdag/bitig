@@ -32,8 +32,9 @@ DISTRIBUTIONS = {
     "webview": "pywebview",
 }
 # Declared for what they do behind another library rather than imported by name:
-# pandas' parquet engine, plotly's static image export, spacy-stanza's backend.
-INDIRECT = {"pyarrow", "kaleido", "stanza"}
+# pandas' parquet engine, plotly's static image export, spacy-stanza's backend, umap's and
+# pymc's compiler.
+INDIRECT = {"pyarrow", "kaleido", "stanza", "numba"}
 
 
 def _requirements(names: list[str]) -> dict[str, Requirement]:
@@ -89,6 +90,9 @@ def test_every_runtime_dependency_is_used() -> None:
         # check_array() no longer takes force_all_finite on scikit-learn >= 1.8.
         (EXTRAS["cluster"]["umap-learn"], "0.5.7", "0.5.9.post2"),
         (EXTRAS["cluster"]["hdbscan"], "0.8.40", "0.8.41"),
+        # Has no upper limit on numpy, so uv pairs it with a numpy it cannot run on.
+        (EXTRAS["cluster"]["numba"], "0.53.1", "0.60.0"),
+        (EXTRAS["bayesian"]["numba"], "0.53.1", "0.60.0"),
         # webview.FileDialog is new in 6.0.
         (EXTRAS["gui"]["pywebview"], "5.4", "6.0"),
         (EXTRAS["docs"]["mkdocs-material"], "10.0.0", "9.5.0"),

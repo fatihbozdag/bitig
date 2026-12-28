@@ -48,8 +48,11 @@ dependencies = [
 # break on a new Python doesn't sink installability for users who only touch
 # Delta / PCA / Zeta. Install with `bitig[cluster]`.
 # Earlier releases fail on scikit-learn >= 1.8 (check_array lost force_all_finite).
-cluster = ["umap-learn>=0.5.9", "hdbscan>=0.8.41"]
-bayesian = ["pymc>=5.10", "arviz>=0.17"]
+# numba caps numpy, but old and beta numba releases do not. Without a floor, uv
+# answers a new numpy (2.6.0, 2026-12-28) with one of those, or with a PyMC too old for
+# the current ArviZ, and the extra fails to install or import.
+cluster = ["umap-learn>=0.5.9", "hdbscan>=0.8.41", "numba>=0.60"]
+bayesian = ["pymc>=5.10", "arviz>=0.17", "numba>=0.60"]
 embeddings = ["sentence-transformers>=2.6", "torch>=2.2"]
 viz = ["plotly>=5.20", "kaleido>=0.2.1"]
 interactive = ["plotly>=5.20"]
