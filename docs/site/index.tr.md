@@ -84,8 +84,8 @@ Dokümantasyon İngilizce ve Türkçedir (`/tr/`).
 
 ## Durum
 
-PyPI'daki son sürüm **0.3.2**'dir (`pip install bitig`). Bu sürümdeki değişikliklerin bir
-kısmı, 0.3.1'e göre sonuçları ya da davranışı değiştirir (vaka mühürleri, General Impostors,
+PyPI'daki son sürüm **0.3.3**'tür (`pip install bitig`); iki ek paketin `uv` ile kurulumunu
+düzeltir. 0.3.2'deki değişikliklerin bir kısmı, 0.3.1'e göre sonuçları ya da davranışı değiştirir (vaka mühürleri, General Impostors,
 kalibrasyon, PAN ölçütleri, öznitelik ölçekleme, konsensüs ağaçları, İngilizce dışı sözcük listeleri
 ve okunabilirlik);
 [`CHANGELOG.md`](https://github.com/fatihbozdag/bitig/blob/main/CHANGELOG.md) bunları

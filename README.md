@@ -187,8 +187,8 @@ plugin; use the CLI for HMAC seals.
 
 ## Status
 
-The latest release on PyPI is **0.3.2**. Several of its changes alter results or behaviour
-relative to 0.3.1 (case seals, General Impostors, calibration, PAN metrics, feature scaling,
+The latest release on PyPI is **0.3.3**, which fixes installing two extras with `uv`.
+Several changes in 0.3.2 alter results or behaviour relative to 0.3.1 (case seals, General Impostors, calibration, PAN metrics, feature scaling,
 consensus trees, non-English word lists and readability); [`CHANGELOG.md`](https://github.com/fatihbozdag/bitig/blob/main/CHANGELOG.md) lists them, marked **[results]** and **[breaking]**.
 
 ## License and citation
